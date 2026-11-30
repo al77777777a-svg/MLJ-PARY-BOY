@@ -14,6 +14,7 @@ const {
     SlashCommandBuilder,
     Events,
     MessageFlags,
+    PermissionFlagsBits,
 } = require('discord.js');
 const cron = require('node-cron');
 const path = require('path');
@@ -374,7 +375,8 @@ async function registerCommands() {
             .setDescription('⏳ عرض الصلاة القادمة مع العداد التنازلي'),
         new SlashCommandBuilder()
             .setName('testadhan')
-            .setDescription('🔔 إرسال تنبيه تجريبي للأذان'),
+            .setDescription('🔔 إرسال تنبيه تجريبي للأذان (للإدارة فقط)')
+            .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
         new SlashCommandBuilder()
             .setName('azkar')
             .setDescription('📿 قراءة أذكار ما بعد الصلاة'),
@@ -520,6 +522,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     // ── /testadhan ──
     if (interaction.commandName === 'testadhan') {
+        if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+            return interaction.reply({
+                content: '❌ هذا الأمر مخصص للإدارة فقط (Administrator).',
+                flags: MessageFlags.Ephemeral,
+            });
+        }
+
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const testPrayer = getCurrentPrayer();
 
@@ -577,8 +586,11 @@ client.on(Events.MessageCreate, async (message) => {
 
     const content = message.content.trim().toLowerCase();
 
-    // 1) تجربة الأذان: test أو تست
+    // 1) تجربة الأذان: test أو تست (للإدارة فقط)
     if (content === 'test' || content === 'تست') {
+        const isAdmin = message.member?.permissions?.has(PermissionFlagsBits.Administrator);
+        if (!isAdmin) return;
+
         const testPrayer = getCurrentPrayer();
         try {
             await sendPrayerNotification(testPrayer, message.channel);
@@ -619,8 +631,11 @@ client.on(Events.MessageCreate, async (message) => {
         return;
     }
 
-    // 5) تجربة تذكير ما قبل الأذان: تذكير أو pre
+    // 5) تجربة تذكير ما قبل الأذان: تذكير أو pre (للإدارة فقط)
     if (content === 'تذكير' || content === 'pre') {
+        const isAdmin = message.member?.permissions?.has(PermissionFlagsBits.Administrator);
+        if (!isAdmin) return;
+
         const next = getNextPrayerInfo();
         try {
             await sendPrePrayerReminder(next.key, message.channel);
