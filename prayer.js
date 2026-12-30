@@ -1,17 +1,18 @@
 // ─── Prayer times & timezone helpers (cached per location/date) ───
 const { PRAYERS, PRAYER_ORDER } = require('./options');
 
-const locationCache = new Map(); // cacheKey -> { dateKey, timezone, timings, fetchedAt }
+const locationCache = new Map(); // cacheKey -> { dateKey, timezone, timings, sunrise, hijri, fetchedAt }
 const inFlight = new Map();      // cacheKey -> Promise
 
-function makeLocationKey({ city, country, method }) {
-    return `${String(city).trim().toLowerCase()}|${String(country).trim().toUpperCase()}|${String(method).trim()}`;
+function makeLocationKey({ city, country, method, school = '0' }) {
+    return `${String(city).trim().toLowerCase()}|${String(country).trim().toUpperCase()}|${String(method).trim()}|${String(school ?? '0')}`;
 }
 
 function getZoneParts(date, timeZone) {
     const fmt = new Intl.DateTimeFormat('en-US', {
         timeZone,
         hour12: false,
+        weekday: 'short',
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',
@@ -21,10 +22,15 @@ function getZoneParts(date, timeZone) {
     });
     const parts = {};
     for (const p of fmt.formatToParts(date)) {
-        if (p.type !== 'literal') parts[p.type] = Number(p.value);
+        if (p.type === 'weekday') parts.weekday = p.value;
+        else if (p.type !== 'literal') parts[p.type] = Number(p.value);
     }
     if (parts.hour === 24) parts.hour = 0;
     return parts;
+}
+
+function isFridayInZone(timeZone, date = new Date()) {
+    return getZoneParts(date, timeZone).weekday === 'Fri';
 }
 
 function formatDateKey(timeZone, date = new Date()) {
@@ -37,15 +43,11 @@ function formatHHMMInZone(timeZone, date = new Date()) {
     return `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
 }
 
-/**
- * Converts a local calendar date + HH:MM in an IANA timezone into an exact UTC epoch ms timestamp.
- */
 function zonedTimeToUtcMs(dateKey, hhmm, timeZone) {
     const [y, m, d] = dateKey.split('-').map(Number);
     const [h, min] = hhmm.split(':').map(Number);
     const naiveUtc = Date.UTC(y, m - 1, d, h, min, 0, 0);
 
-    // Estimate timezone offset at naiveUtc, then refine once for DST boundaries
     const offsetAt = (ms) => {
         const p = getZoneParts(new Date(ms), timeZone);
         const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second, 0);
@@ -64,22 +66,41 @@ function shiftDateKey(dateKey, days) {
     return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
 }
 
-function subtractMinutes(timeStr, mins) {
+function addMinutes(timeStr, delta) {
     if (!timeStr) return '';
     const [h, m] = timeStr.split(':').map(Number);
-    let total = h * 60 + m - mins;
+    let total = h * 60 + m + (Number(delta) || 0);
     while (total < 0) total += 24 * 60;
     const newH = String(Math.floor(total / 60) % 24).padStart(2, '0');
     const newM = String(total % 60).padStart(2, '0');
     return `${newH}:${newM}`;
 }
 
-async function fetchFromAladhan({ city, country, method }) {
-    const url =
+function subtractMinutes(timeStr, mins) {
+    return addMinutes(timeStr, -(Number(mins) || 0));
+}
+
+function applyOffsets(timings, offsets) {
+    if (!offsets || typeof offsets !== 'object') return timings;
+    const out = {};
+    for (const p of PRAYER_ORDER) {
+        out[p] = timings[p] ? addMinutes(timings[p], offsets[p] || 0) : timings[p];
+    }
+    return out;
+}
+
+async function fetchFromAladhan({ city, country, method, school = '0' }) {
+    let url =
         `https://api.aladhan.com/v1/timingsByCity` +
         `?city=${encodeURIComponent(city)}` +
         `&country=${encodeURIComponent(country)}` +
-        `&method=${encodeURIComponent(method)}`;
+        `&method=${encodeURIComponent(method)}` +
+        `&school=${encodeURIComponent(school ?? '0')}`;
+
+    // Method 15 (Moonsighting Committee Worldwide) expects shafaq
+    if (String(method) === '15') {
+        url += '&shafaq=general';
+    }
 
     const res = await fetch(url);
     if (!res.ok) {
@@ -97,43 +118,92 @@ async function fetchFromAladhan({ city, country, method }) {
         timings[p] = raw.split(' ')[0];
     }
 
+    const sunrise = data.data.timings.Sunrise ? data.data.timings.Sunrise.split(' ')[0] : null;
+    const h = data.data.date?.hijri;
+    const hijri = h
+        ? {
+            day: h.day,
+            monthAr: h.month?.ar || '',
+            monthEn: h.month?.en || '',
+            year: h.year,
+            formattedAr: `${h.day} ${h.month?.ar || ''} ${h.year} هـ`.trim(),
+            formattedEn: `${h.day} ${h.month?.en || ''} ${h.year} AH`.trim(),
+        }
+        : null;
+
     const timezone = data.data.meta?.timezone || 'Asia/Dubai';
+    const latitude = Number(data.data.meta?.latitude);
+    const longitude = Number(data.data.meta?.longitude);
+    const qibla = (Number.isFinite(latitude) && Number.isFinite(longitude))
+        ? calculateQibla(latitude, longitude)
+        : null;
     const dateKey = formatDateKey(timezone);
 
     return {
         timings,
+        sunrise,
+        hijri,
         timezone,
+        latitude: Number.isFinite(latitude) ? latitude : null,
+        longitude: Number.isFinite(longitude) ? longitude : null,
+        qibla,
         dateKey,
         fetchedAt: Date.now(),
     };
 }
 
+/**
+ * Great-circle Qibla bearing in degrees clockwise from True North (Kaaba: 21.4225°N, 39.8262°E).
+ */
+function calculateQibla(latDeg, lonDeg) {
+    const toRad = (d) => (d * Math.PI) / 180;
+    const toDeg = (r) => (r * 180) / Math.PI;
+    const kaabaLat = toRad(21.4225);
+    const kaabaLon = toRad(39.8262);
+    const lat = toRad(latDeg);
+    const lon = toRad(lonDeg);
+    const dLon = kaabaLon - lon;
+    const y = Math.sin(dLon);
+    const x = Math.cos(lat) * Math.tan(kaabaLat) - Math.sin(lat) * Math.cos(dLon);
+    const bearing = (toDeg(Math.atan2(y, x)) + 360) % 360;
+    const rounded = Math.round(bearing * 10) / 10;
+    const dirsAr = ['شمال', 'شمال شرق', 'شرق', 'جنوب شرق', 'جنوب', 'جنوب غرب', 'غرب', 'شمال غرب'];
+    const dirsEn = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const idx = Math.round(bearing / 45) % 8;
+    return {
+        degrees: rounded,
+        dirAr: dirsAr[idx],
+        dirEn: dirsEn[idx],
+    };
+}
+
 async function getPrayerData(settings, { force = false } = {}) {
     const key = makeLocationKey(settings);
-    const cached = locationCache.get(key);
+    let base = locationCache.get(key);
 
-    if (!force && cached) {
-        const currentDateKey = formatDateKey(cached.timezone);
-        if (cached.dateKey === currentDateKey) {
-            return cached;
+    const needsFetch = force || !base || base.dateKey !== formatDateKey(base.timezone);
+    if (needsFetch) {
+        if (inFlight.has(key)) {
+            base = await inFlight.get(key);
+        } else {
+            const promise = fetchFromAladhan(settings)
+                .then((result) => {
+                    locationCache.set(key, result);
+                    return result;
+                })
+                .finally(() => {
+                    inFlight.delete(key);
+                });
+            inFlight.set(key, promise);
+            base = await promise;
         }
     }
 
-    if (inFlight.has(key)) {
-        return inFlight.get(key);
-    }
-
-    const promise = fetchFromAladhan(settings)
-        .then((result) => {
-            locationCache.set(key, result);
-            return result;
-        })
-        .finally(() => {
-            inFlight.delete(key);
-        });
-
-    inFlight.set(key, promise);
-    return promise;
+    return {
+        ...base,
+        timings: applyOffsets(base.timings, settings.offsets),
+        rawTimings: base.timings,
+    };
 }
 
 function getCurrentPrayer(timings, timezone, now = new Date()) {
@@ -154,7 +224,7 @@ function getNextPrayer(currentKey) {
     return PRAYER_ORDER[(idx + 1) % PRAYER_ORDER.length];
 }
 
-function getNextPrayerInfo(timings, timezone, now = new Date()) {
+function getNextPrayerInfo(timings, timezone, now = new Date(), lang = 'ar') {
     const dateKey = formatDateKey(timezone, now);
     const hhmm = formatHHMMInZone(timezone, now);
     let nextKey = null;
@@ -180,14 +250,16 @@ function getNextPrayerInfo(timings, timezone, now = new Date()) {
     const minutes = diffTotalMinutes % 60;
 
     let remainingText = '';
-    if (hours > 0 && minutes > 0) {
-        remainingText = `${hours} ساعة و ${minutes} دقيقة`;
-    } else if (hours > 0 && minutes === 0) {
-        remainingText = `${hours} ساعة`;
-    } else if (hours === 0 && minutes > 0) {
-        remainingText = `${minutes} دقيقة`;
+    if (lang === 'en') {
+        if (hours > 0 && minutes > 0) remainingText = `${hours}h ${minutes}m`;
+        else if (hours > 0) remainingText = `${hours}h`;
+        else if (minutes > 0) remainingText = `${minutes}m`;
+        else remainingText = 'less than a minute';
     } else {
-        remainingText = 'أقل من دقيقة';
+        if (hours > 0 && minutes > 0) remainingText = `${hours} ساعة و ${minutes} دقيقة`;
+        else if (hours > 0) remainingText = `${hours} ساعة`;
+        else if (minutes > 0) remainingText = `${minutes} دقيقة`;
+        else remainingText = 'أقل من دقيقة';
     }
 
     return {
@@ -207,10 +279,14 @@ module.exports = {
     makeLocationKey,
     formatDateKey,
     formatHHMMInZone,
+    isFridayInZone,
     zonedTimeToUtcMs,
     shiftDateKey,
+    addMinutes,
     subtractMinutes,
+    applyOffsets,
     getPrayerData,
+    calculateQibla,
     getCurrentPrayer,
     getNextPrayer,
     getNextPrayerInfo,

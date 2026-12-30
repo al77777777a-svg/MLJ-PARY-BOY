@@ -1,5 +1,6 @@
 // ─── أيقونة وبانر واسم ونبذة البوت لكل سيرفر ────────────────
-// Supports server icon/banner mirroring, custom URLs (SSRF-safe), nickname, and optional bio.
+// Supports: server mirroring (auto fallback for >8MB GIFs), MLJ-PARY-BOY logo/banner,
+// custom SSRF-safe URLs, nickname, and optional bio.
 const fs = require('fs');
 const path = require('path');
 const dns = require('dns').promises;
@@ -8,12 +9,12 @@ const { Events, Routes } = require('discord.js');
 
 const DEFAULT_DATA_DIR = process.env.DATA_DIR || __dirname;
 const DEFAULT_CACHE_FILE = path.join(DEFAULT_DATA_DIR, 'server-profiles.json');
+const ASSETS_DIR = path.join(__dirname, 'assets');
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB safety limit
 
 function isPrivateIp(ip) {
     if (!ip) return true;
     const lower = ip.toLowerCase();
-    // IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1)
     if (lower.startsWith('::ffff:')) {
         return isPrivateIp(lower.slice(7));
     }
@@ -25,14 +26,14 @@ function isPrivateIp(ip) {
         if (a === 169 && b === 254) return true;
         if (a === 172 && b >= 16 && b <= 31) return true;
         if (a === 192 && b === 168) return true;
-        if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
-        if (a >= 224) return true; // multicast / reserved
+        if (a === 100 && b >= 64 && b <= 127) return true;
+        if (a >= 224) return true;
         return false;
     }
     if (kind === 6) {
         if (lower === '::' || lower === '::1') return true;
-        if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // ULA
-        if (lower.startsWith('fe80') || lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) return true; // link-local
+        if (lower.startsWith('fc') || lower.startsWith('fd')) return true;
+        if (lower.startsWith('fe80') || lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) return true;
         return false;
     }
     return true;
@@ -58,6 +59,13 @@ async function assertPublicHttpUrl(rawUrl) {
     return u.toString();
 }
 
+function localAssetToDataURI(filename, mime = 'image/jpeg') {
+    const full = path.join(ASSETS_DIR, filename);
+    if (!fs.existsSync(full)) return null;
+    const buf = fs.readFileSync(full);
+    return `data:${mime};base64,${buf.toString('base64')}`;
+}
+
 function createServerProfileManager({ settingsStore, cacheFile = DEFAULT_CACHE_FILE } = {}) {
     function loadCache() {
         try {
@@ -81,7 +89,7 @@ function createServerProfileManager({ settingsStore, cacheFile = DEFAULT_CACHE_F
     }
 
     async function toDataURI(url, { verifyPublic = false } = {}) {
-        if (!url) return null; // null = clear override / use the bot's global avatar or banner
+        if (!url) return null;
         const target = verifyPublic ? await assertPublicHttpUrl(url) : url;
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 10000);
@@ -159,16 +167,20 @@ function createServerProfileManager({ settingsStore, cacheFile = DEFAULT_CACHE_F
         const avatarSrc =
             avatarMode === 'custom'
                 ? settings.customAvatarUrl || ''
-                : avatarMode === 'server'
-                    ? (guild.icon || '')
-                    : 'default';
+                : avatarMode === 'logo'
+                    ? 'brand-logo-v1'
+                    : avatarMode === 'server'
+                        ? (guild.icon || '')
+                        : 'default';
 
         const bannerSrc =
             bannerMode === 'custom'
                 ? settings.customBannerUrl || ''
-                : bannerMode === 'server'
-                    ? (guild.banner || '')
-                    : 'default';
+                : bannerMode === 'logo'
+                    ? 'brand-banner-v1'
+                    : bannerMode === 'server'
+                        ? (guild.banner || '')
+                        : 'default';
 
         const key = JSON.stringify({ avatarMode, avatarSrc, bannerMode, bannerSrc, nick, bio });
         const cache = loadCache();
@@ -192,6 +204,8 @@ function createServerProfileManager({ settingsStore, cacheFile = DEFAULT_CACHE_F
 
             if (avatarMode === 'server') {
                 body.avatar = await guildImageToDataURI(guild, 'icon');
+            } else if (avatarMode === 'logo') {
+                body.avatar = localAssetToDataURI('logo.jpg', 'image/jpeg');
             } else if (avatarMode === 'custom') {
                 body.avatar = await toDataURI(settings.customAvatarUrl, { verifyPublic: true });
             } else {
@@ -200,6 +214,8 @@ function createServerProfileManager({ settingsStore, cacheFile = DEFAULT_CACHE_F
 
             if (bannerMode === 'server') {
                 body.banner = await guildImageToDataURI(guild, 'banner');
+            } else if (bannerMode === 'logo') {
+                body.banner = localAssetToDataURI('banner.jpg', 'image/jpeg');
             } else if (bannerMode === 'custom') {
                 body.banner = await toDataURI(settings.customBannerUrl, { verifyPublic: true });
             } else {
@@ -212,7 +228,6 @@ function createServerProfileManager({ settingsStore, cacheFile = DEFAULT_CACHE_F
             try {
                 await guild.client.rest.patch(Routes.guildMember(guild.id, '@me'), { body });
             } catch (err) {
-                // Retry without bio if Discord rejects bio on this server/bot
                 if ('bio' in body && String(err.message || '').toLowerCase().includes('bio')) {
                     delete body.bio;
                     await guild.client.rest.patch(Routes.guildMember(guild.id, '@me'), { body });

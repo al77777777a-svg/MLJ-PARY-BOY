@@ -1,22 +1,22 @@
-// ─── Per-server prayer & adhkar scheduler ───────────────────
+// ─── Per-server prayer, adhkar, daily table & Kahf scheduler ─
 const cron = require('node-cron');
 const { PRAYER_ORDER } = require('./options');
-const { getPrayerData, formatDateKey, zonedTimeToUtcMs } = require('./prayer');
+const { getPrayerData, formatDateKey, isFridayInZone, zonedTimeToUtcMs } = require('./prayer');
 const {
     sendPrePrayerReminder,
     sendPrayerNotification,
+    sendDailySchedule,
     sendPostPrayerAdhkar,
     sendMorningAdhkar,
     sendEveningAdhkar,
+    sendFridayKahf,
 } = require('./messages');
 
-const WINDOW_MS = 5 * 60 * 1000; // Fire within 5 min window; avoids retroactive spam after long downtime
+const WINDOW_MS = 5 * 60 * 1000;
 
-function createScheduler({ client, settingsStore }) {
-    // sent[guildId] = Set of event keys ("2026-12-30:Fajr:adhan", ...)
+function createScheduler({ client, settingsStore, getDashboardUrl = () => '' }) {
     const sentByGuild = new Map();
-    // Tracks pending post-prayer / morning / evening adhkar as UTC timestamps (survives midnight rollover!)
-    const pendingAdhkar = new Map(); // eventKey -> { guildId, type, prayerKey, sendAtMs, expiresAtMs }
+    const pendingAdhkar = new Map();
     const initializedGuilds = new Set();
 
     function getSentSet(guildId) {
@@ -49,7 +49,7 @@ function createScheduler({ client, settingsStore }) {
         if (!settings.channelId) return false;
         const hasPrayers = Array.isArray(settings.prayers) && settings.prayers.length > 0;
         const prayerEvents = hasPrayers && (settings.preReminder || settings.adhan || settings.afterPrayer);
-        return Boolean(prayerEvents || settings.morning || settings.evening);
+        return Boolean(prayerEvents || settings.morning || settings.evening || settings.fridayKahf || settings.dailySchedule);
     }
 
     async function tickGuild(guild, now = new Date()) {
@@ -64,16 +64,18 @@ function createScheduler({ client, settingsStore }) {
             return;
         }
 
-        const { timings, timezone } = data;
+        const { timings, sunrise, hijri, qibla, timezone } = data;
         const dateKey = formatDateKey(timezone, now);
         const nowMs = now.getTime();
         const sent = getSentSet(guild.id);
         const enabledPrayers = new Set(settings.prayers || PRAYER_ORDER);
         const isFirstInit = !initializedGuilds.has(guild.id);
+        const dashboardUrl = getDashboardUrl();
 
         const preMs = (settings.preMinutes || 10) * 60 * 1000;
         const afterMs = (settings.afterMinutes || 25) * 60 * 1000;
-        const extraAdhkarMs = afterMs + 2 * 60 * 1000;
+        const morningMs = (settings.morningDelay || 27) * 60 * 1000;
+        const eveningMs = (settings.eveningDelay || 27) * 60 * 1000;
 
         for (const p of PRAYER_ORDER) {
             const timeStr = timings[p];
@@ -81,35 +83,43 @@ function createScheduler({ client, settingsStore }) {
 
             const adhanMs = zonedTimeToUtcMs(dateKey, timeStr, timezone);
 
-            // On startup (or right after a server changes settings), mark already-passed events as sent
             if (isFirstInit) {
                 if (nowMs >= adhanMs - preMs) sent.add(`${dateKey}:${p}:pre`);
                 if (nowMs >= adhanMs) sent.add(`${dateKey}:${p}:adhan`);
                 if (nowMs >= adhanMs + afterMs) sent.add(`${dateKey}:${p}:after`);
-                if (p === 'Fajr' && nowMs >= adhanMs + extraAdhkarMs) sent.add(`${dateKey}:morning`);
-                if (p === 'Asr' && nowMs >= adhanMs + extraAdhkarMs) sent.add(`${dateKey}:evening`);
+                if (p === 'Fajr' && nowMs >= adhanMs + morningMs) sent.add(`${dateKey}:morning`);
+                if (p === 'Asr' && nowMs >= adhanMs + eveningMs) sent.add(`${dateKey}:evening`);
                 continue;
             }
 
-            // 1) Pre-prayer reminder
             if (settings.preReminder && enabledPrayers.has(p)) {
                 const key = `${dateKey}:${p}:pre`;
                 const targetMs = adhanMs - preMs;
                 if (!sent.has(key) && nowMs >= targetMs && nowMs < targetMs + WINDOW_MS && nowMs < adhanMs) {
                     sent.add(key);
-                    sendPrePrayerReminder({ client, prayerKey: p, timings, settings }).catch((err) => {
+                    sendPrePrayerReminder({
+                        client, prayerKey: p, timings, timezone, settings, dashboardUrl,
+                    }).catch((err) => {
                         console.error(`❌ خطأ في تذكير ما قبل ${p} (${guild.name}):`, err.message);
                     });
                 }
             }
 
-            // 2) Adhan notification (and queue follow-up adhkar)
             const adhanKey = `${dateKey}:${p}:adhan`;
             if (!sent.has(adhanKey) && nowMs >= adhanMs && nowMs < adhanMs + WINDOW_MS) {
                 sent.add(adhanKey);
 
                 if (settings.adhan && enabledPrayers.has(p)) {
-                    sendPrayerNotification({ client, prayerKey: p, timings, settings }).catch((err) => {
+                    sendPrayerNotification({
+                        client,
+                        prayerKey: p,
+                        timings,
+                        sunrise,
+                        hijri,
+                        timezone,
+                        settings,
+                        dashboardUrl,
+                    }).catch((err) => {
                         console.error(`❌ خطأ في تنبيه ${p} (${guild.name}):`, err.message);
                     });
                 }
@@ -126,7 +136,7 @@ function createScheduler({ client, settingsStore }) {
                 }
 
                 if (p === 'Fajr' && settings.morning) {
-                    const sendAtMs = adhanMs + extraAdhkarMs;
+                    const sendAtMs = adhanMs + morningMs;
                     pendingAdhkar.set(`${guild.id}:${dateKey}:morning`, {
                         guildId: guild.id,
                         type: 'morning',
@@ -136,7 +146,7 @@ function createScheduler({ client, settingsStore }) {
                 }
 
                 if (p === 'Asr' && settings.evening) {
-                    const sendAtMs = adhanMs + extraAdhkarMs;
+                    const sendAtMs = adhanMs + eveningMs;
                     pendingAdhkar.set(`${guild.id}:${dateKey}:evening`, {
                         guildId: guild.id,
                         type: 'evening',
@@ -146,7 +156,6 @@ function createScheduler({ client, settingsStore }) {
                 }
             }
 
-            // Also cover the case where bot was restarted between adhan and adhkar
             if (!pendingAdhkar.has(`${guild.id}:${dateKey}:${p}:after`) && settings.afterPrayer && enabledPrayers.has(p)) {
                 const key = `${dateKey}:${p}:after`;
                 const targetMs = adhanMs + afterMs;
@@ -159,7 +168,7 @@ function createScheduler({ client, settingsStore }) {
             }
             if (p === 'Fajr' && settings.morning && !pendingAdhkar.has(`${guild.id}:${dateKey}:morning`)) {
                 const key = `${dateKey}:morning`;
-                const targetMs = adhanMs + extraAdhkarMs;
+                const targetMs = adhanMs + morningMs;
                 if (!sent.has(key) && nowMs >= targetMs && nowMs < targetMs + WINDOW_MS) {
                     sent.add(key);
                     sendMorningAdhkar({ client, settings }).catch((err) => {
@@ -169,13 +178,44 @@ function createScheduler({ client, settingsStore }) {
             }
             if (p === 'Asr' && settings.evening && !pendingAdhkar.has(`${guild.id}:${dateKey}:evening`)) {
                 const key = `${dateKey}:evening`;
-                const targetMs = adhanMs + extraAdhkarMs;
+                const targetMs = adhanMs + eveningMs;
                 if (!sent.has(key) && nowMs >= targetMs && nowMs < targetMs + WINDOW_MS) {
                     sent.add(key);
                     sendEveningAdhkar({ client, settings }).catch((err) => {
                         console.error(`❌ خطأ في أذكار المساء (${guild.name}):`, err.message);
                     });
                 }
+            }
+        }
+
+        // Daily full prayer schedule card auto-post
+        if (settings.dailySchedule) {
+            const schedTime = settings.dailyScheduleTime || '00:05';
+            const dailyKey = `${dateKey}:daily`;
+            const dailyMs = zonedTimeToUtcMs(dateKey, schedTime, timezone);
+            if (isFirstInit) {
+                if (nowMs >= dailyMs) sent.add(dailyKey);
+            } else if (!sent.has(dailyKey) && nowMs >= dailyMs && nowMs < dailyMs + WINDOW_MS) {
+                sent.add(dailyKey);
+                sendDailySchedule({
+                    client, timings, sunrise, hijri, timezone, qibla, settings, dashboardUrl,
+                }).catch((err) => {
+                    console.error(`❌ خطأ في الجدول اليومي (${guild.name}):`, err.message);
+                });
+            }
+        }
+
+        // Friday Surah Al-Kahf reminder at 09:00 local time
+        if (settings.fridayKahf && isFridayInZone(timezone, now)) {
+            const kahfKey = `${dateKey}:kahf`;
+            const kahfMs = zonedTimeToUtcMs(dateKey, '09:00', timezone);
+            if (isFirstInit) {
+                if (nowMs >= kahfMs) sent.add(kahfKey);
+            } else if (!sent.has(kahfKey) && nowMs >= kahfMs && nowMs < kahfMs + WINDOW_MS) {
+                sent.add(kahfKey);
+                sendFridayKahf({ client, settings }).catch((err) => {
+                    console.error(`❌ خطأ في تذكير سورة الكهف (${guild.name}):`, err.message);
+                });
             }
         }
 
@@ -226,14 +266,13 @@ function createScheduler({ client, settingsStore }) {
     }
 
     function start() {
-        // Initialize state right away without spamming past prayers
         tick(new Date()).catch((err) => console.error('❌ خطأ في التهيئة الأولية للمجدول:', err));
 
         const task = cron.schedule('* * * * *', () => {
             tick(new Date()).catch((err) => console.error('❌ خطأ في المجدول:', err));
         });
 
-        console.log('⏰ المجدول متعدد السيرفرات شغّال — كل سيرفر بتوقيته وإعداداته\n');
+        console.log('⏰ المجدول متعدد السيرفرات شغّال — كل سيرفر بإمارته/مدينته وتحديث يومي تلقائي\n');
         return task;
     }
 

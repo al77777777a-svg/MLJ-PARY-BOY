@@ -1,6 +1,7 @@
-// ─── Shared constants, options, and validation ──────────────
+// ─── Shared constants, options, presets, and validation ─────
 const { ChannelType } = require('discord.js');
 
+const APP_NAME = 'MLJ-PARY-BOY';
 const CREDIT_TEXT = 'Made by MsTe';
 
 const PRAYERS = {
@@ -13,24 +14,57 @@ const PRAYERS = {
 
 const PRAYER_ORDER = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
+// Complete Aladhan API calculation methods (verified IDs 0-23; 6 is reserved)
 const METHODS = [
-    { id: '16', label: 'دبي / الإمارات (Dubai)',           en: 'Dubai / UAE' },
-    { id: '8',  label: 'منطقة الخليج (Gulf Region)',       en: 'Gulf Region' },
-    { id: '4',  label: 'أم القرى — مكة (Umm Al-Qura)',     en: 'Umm Al-Qura, Makkah' },
-    { id: '3',  label: 'رابطة العالم الإسلامي (MWL)',      en: 'Muslim World League' },
-    { id: '5',  label: 'الهيئة المصرية العامة (Egypt)',    en: 'Egyptian General Authority' },
-    { id: '9',  label: 'الكويت (Kuwait)',                  en: 'Kuwait' },
-    { id: '10', label: 'قطر (Qatar)',                      en: 'Qatar' },
-    { id: '1',  label: 'كراتشي (Karachi)',                 en: 'University of Islamic Sciences, Karachi' },
-    { id: '2',  label: 'أمريكا الشمالية (ISNA)',           en: 'Islamic Society of North America' },
-    { id: '13', label: 'تركيا (Diyanet)',                  en: 'Diyanet, Turkey' },
-    { id: '12', label: 'فرنسا (UOIF)',                     en: 'UOIF, France' },
-    { id: '11', label: 'سنغافورة (MUIS)',                  en: 'Majlis Ugama Islam Singapura' },
+    { id: '16', label: 'دبي / الإمارات (Dubai)',                        en: 'Dubai / UAE' },
+    { id: '8',  label: 'منطقة الخليج (Gulf Region)',                    en: 'Gulf Region' },
+    { id: '4',  label: 'أم القرى — مكة (Umm Al-Qura)',                  en: 'Umm Al-Qura, Makkah' },
+    { id: '9',  label: 'الكويت (Kuwait)',                               en: 'Kuwait' },
+    { id: '10', label: 'قطر (Qatar)',                                   en: 'Qatar' },
+    { id: '23', label: 'الأردن — وزارة الأوقاف (Jordan)',               en: 'Jordan Awqaf' },
+    { id: '5',  label: 'الهيئة المصرية العامة (Egypt)',                 en: 'Egyptian General Authority' },
+    { id: '21', label: 'المغرب (Morocco)',                              en: 'Morocco' },
+    { id: '19', label: 'الجزائر (Algeria)',                             en: 'Algeria' },
+    { id: '18', label: 'تونس (Tunisia)',                                en: 'Tunisia' },
+    { id: '3',  label: 'رابطة العالم الإسلامي (MWL)',                   en: 'Muslim World League' },
+    { id: '13', label: 'تركيا — ديانت (Diyanet)',                       en: 'Diyanet, Turkey' },
+    { id: '12', label: 'فرنسا — UOIF (France)',                         en: 'UOIF, France' },
+    { id: '22', label: 'البرتغال — لشبونة (Lisbon)',                    en: 'Lisbon, Portugal' },
+    { id: '14', label: 'روسيا — الإدارة الدينية (Russia)',              en: 'Russia' },
+    { id: '2',  label: 'أمريكا الشمالية — ISNA (North America)',        en: 'ISNA, North America' },
+    { id: '15', label: 'لجنة رؤية الهلال العالمية (Moonsighting)',      en: 'Moonsighting Committee' },
+    { id: '1',  label: 'كراتشي (Karachi)',                              en: 'Karachi (South Asia)' },
+    { id: '17', label: 'ماليزيا — JAKIM (Malaysia)',                    en: 'JAKIM, Malaysia' },
+    { id: '20', label: 'إندونيسيا — KEMENAG (Indonesia)',               en: 'KEMENAG, Indonesia' },
+    { id: '11', label: 'سنغافورة — MUIS (Singapore)',                   en: 'MUIS, Singapore' },
+    { id: '7',  label: 'طهران — معهد الجيوفيزياء (Tehran)',             en: 'University of Tehran' },
+    { id: '0',  label: 'الجعفري (Jafari / Ithna-Ashari)',               en: 'Shia Ithna-Ashari' },
 ];
 
 const METHOD_IDS = new Set(METHODS.map((m) => m.id));
-const PROFILE_MODES = new Set(['server', 'default', 'custom']);
-const THUMB_MODES = new Set(['server', 'custom', 'none']);
+const SCHOOLS = new Set(['0', '1']); // 0 = Standard (Shafi/Maliki/Hanbali), 1 = Hanafi
+const LANGS = new Set(['ar', 'en']);
+const PROFILE_MODES = new Set(['server', 'logo', 'default', 'custom']);
+const THUMB_MODES = new Set(['server', 'logo', 'custom', 'none']);
+const EMBED_STYLES = new Set(['luxury', 'detailed', 'minimal', 'classic']);
+const BANNER_PRESET_MODES = new Set(['auto', 'twilight', 'dawn', 'day', 'custom', 'none']);
+
+const EMBED_PRESETS = [
+    { id: 'emerald', name: 'زمردي ملكي',   color: '#1f9d6b' },
+    { id: 'gold',    name: 'ذهبي فخم',     color: '#e5bf52' },
+    { id: 'sapphire', name: 'أزرق فجري',   color: '#38bdf8' },
+    { id: 'amber',   name: 'غروب دافئ',    color: '#f59e0b' },
+    { id: 'purple',  name: 'ليلي هادئ',    color: '#8b5cf6' },
+    { id: 'bronze',  name: 'بني تراثي',    color: '#8d6e63' },
+];
+
+const DEFAULT_OFFSETS = Object.freeze({
+    Fajr: 0,
+    Dhuhr: 0,
+    Asr: 0,
+    Maghrib: 0,
+    Isha: 0,
+});
 
 const DEFAULT_SETTINGS = Object.freeze({
     // Channel & schedule
@@ -38,8 +72,11 @@ const DEFAULT_SETTINGS = Object.freeze({
     city: 'Abu Dhabi',
     country: 'AE',
     method: '16',
-    mention: 'none', // 'none' | 'everyone' | 'here' | '<roleId>'
+    school: '0',             // '0' Standard | '1' Hanafi
+    lang: 'ar',              // 'ar' | 'en'
+    mention: 'none',         // 'none' | 'everyone' | 'here' | '<roleId>'
     prayers: [...PRAYER_ORDER],
+    offsets: { ...DEFAULT_OFFSETS },
     preReminder: true,
     preMinutes: 10,
     adhan: true,
@@ -47,25 +84,38 @@ const DEFAULT_SETTINGS = Object.freeze({
     afterPrayer: true,
     afterMinutes: 25,
     morning: true,
+    morningDelay: 27,
     evening: true,
+    eveningDelay: 27,
+    fridayKahf: true,        // Friday Surah Al-Kahf reminder at 09:00 local time
+    dailySchedule: false,    // Daily full prayer table auto-post
+    dailyScheduleTime: '00:05',
 
     // Full embed customization
-    embedColor: '#5d4037',
-    adhanTitle: 'حان الآن موعد صلاة {prayer} {emoji}',
+    embedStyle: 'luxury',    // 'luxury' | 'detailed' | 'minimal' | 'classic'
+    embedBannerMode: 'auto', // 'auto' (rotates by prayer time!) | 'twilight' | 'dawn' | 'day' | 'custom' | 'none'
+    embedColor: '#e5bf52',
+    embedAuthor: '',
+    adhanTitle: 'حـان الآن موعد صلاة {prayer} {emoji}',
     customMessage: '',
     embedFooter: '',
-    thumbnailMode: 'server', // 'server' | 'custom' | 'none'
+    showHijriDate: true,
+    showSunrise: true,
+    showCountdown: true,
+    showTimestamp: true,
+    showDashboardButton: true,
+    thumbnailMode: 'logo',   // 'server' | 'logo' | 'custom' | 'none'
     thumbnailUrl: '',
     imageUrl: '',
 
     // Full per-server bot profile customization
-    copyProfile: true,       // legacy alias kept in sync (true when avatarMode==='server' || bannerMode==='server')
-    avatarMode: 'server',    // 'server' | 'default' | 'custom'
+    copyProfile: true,       // legacy alias kept in sync
+    avatarMode: 'server',    // 'server' | 'logo' | 'default' | 'custom'
     customAvatarUrl: '',
-    bannerMode: 'server',    // 'server' | 'default' | 'custom'
+    bannerMode: 'server',    // 'server' | 'logo' | 'default' | 'custom'
     customBannerUrl: '',
-    botNickname: '',         // empty = default bot username
-    botBio: '',              // optional guild member bio
+    botNickname: '',
+    botBio: '',
 });
 
 const SENDABLE_CHANNEL_TYPES = new Set([
@@ -91,7 +141,7 @@ function isValidHexColor(str) {
     return typeof str === 'string' && /^#[0-9a-fA-F]{6}$/.test(str.trim());
 }
 
-function hexToInt(hex, fallback = 0x5D4037) {
+function hexToInt(hex, fallback = 0x1F8A5B) {
     if (!isValidHexColor(hex)) return fallback;
     return parseInt(hex.trim().slice(1), 16);
 }
@@ -152,6 +202,17 @@ function buildFooterText(customFooter) {
     return `${clean} • ${CREDIT_TEXT}`;
 }
 
+function normalizeOffsets(inputOffsets, fallbackOffsets = DEFAULT_OFFSETS) {
+    const out = { ...DEFAULT_OFFSETS, ...(fallbackOffsets || {}) };
+    if (!inputOffsets || typeof inputOffsets !== 'object') return out;
+    for (const p of PRAYER_ORDER) {
+        if (p in inputOffsets) {
+            out[p] = clampInt(inputOffsets[p], 0, -30, 30);
+        }
+    }
+    return out;
+}
+
 /**
  * Validates and merges a partial settings update against current settings.
  * Pass `guild` whenever available to verify channelId and role mentions belong to that server.
@@ -161,6 +222,7 @@ function sanitizeSettings(input, current = DEFAULT_SETTINGS, guild = null) {
         ...DEFAULT_SETTINGS,
         ...current,
         prayers: Array.isArray(current.prayers) ? [...current.prayers] : [...PRAYER_ORDER],
+        offsets: normalizeOffsets(current.offsets),
     };
 
     if (!input || typeof input !== 'object') {
@@ -214,6 +276,24 @@ function sanitizeSettings(input, current = DEFAULT_SETTINGS, guild = null) {
         }
     }
 
+    if ('school' in input) {
+        const school = String(input.school ?? '0').trim();
+        if (!SCHOOLS.has(school)) {
+            errors.push('المذهب غير صالح (0 = قياسي، 1 = حنفي)');
+        } else {
+            next.school = school;
+        }
+    }
+
+    if ('lang' in input) {
+        const lang = String(input.lang ?? 'ar').trim().toLowerCase();
+        if (!LANGS.has(lang)) {
+            errors.push('اللغة غير مدعومة (ar / en)');
+        } else {
+            next.lang = lang;
+        }
+    }
+
     if ('mention' in input) {
         const mention = String(input.mention ?? 'none').trim();
         if (mention === 'none' || mention === 'everyone' || mention === 'here') {
@@ -237,7 +317,28 @@ function sanitizeSettings(input, current = DEFAULT_SETTINGS, guild = null) {
         }
     }
 
-    for (const key of ['preReminder', 'adhan', 'adhanAudio', 'afterPrayer', 'morning', 'evening']) {
+    if ('offsets' in input) {
+        if (!input.offsets || typeof input.offsets !== 'object' || Array.isArray(input.offsets)) {
+            errors.push('قيم تعديل الدقائق غير صالحة');
+        } else {
+            for (const p of PRAYER_ORDER) {
+                if (p in input.offsets) {
+                    const n = Number(input.offsets[p]);
+                    if (!Number.isFinite(n) || n < -30 || n > 30) {
+                        errors.push(`تعديل دقائق ${PRAYERS[p].ar} يجب أن يكون بين -30 و +30`);
+                    } else {
+                        next.offsets[p] = clampInt(n, 0, -30, 30);
+                    }
+                }
+            }
+        }
+    }
+
+    for (const key of [
+        'preReminder', 'adhan', 'adhanAudio', 'afterPrayer', 'morning', 'evening',
+        'fridayKahf', 'dailySchedule', 'showHijriDate', 'showSunrise', 'showCountdown',
+        'showTimestamp', 'showDashboardButton',
+    ]) {
         if (key in input) {
             if (typeof input[key] === 'boolean') {
                 next[key] = input[key];
@@ -249,21 +350,49 @@ function sanitizeSettings(input, current = DEFAULT_SETTINGS, guild = null) {
         }
     }
 
-    if ('preMinutes' in input) {
-        const raw = Number(input.preMinutes);
-        if (!Number.isFinite(raw) || raw < 1 || raw > 60) {
-            errors.push('دقائق التذكير قبل الأذان يجب أن تكون بين 1 و 60');
-        } else {
-            next.preMinutes = clampInt(raw, 10, 1, 60);
+    const intRanges = [
+        ['preMinutes', 10, 1, 60, 'دقائق التذكير قبل الأذان يجب أن تكون بين 1 و 60'],
+        ['afterMinutes', 25, 1, 120, 'دقائق أذكار ما بعد الصلاة يجب أن تكون بين 1 و 120'],
+        ['morningDelay', 27, 1, 180, 'دقائق أذكار الصباح بعد الفجر يجب أن تكون بين 1 و 180'],
+        ['eveningDelay', 27, 1, 180, 'دقائق أذكار المساء بعد العصر يجب أن تكون بين 1 و 180'],
+    ];
+    for (const [key, fallback, min, max, errMsg] of intRanges) {
+        if (key in input) {
+            const raw = Number(input[key]);
+            if (!Number.isFinite(raw) || raw < min || raw > max) {
+                errors.push(errMsg);
+            } else {
+                next[key] = clampInt(raw, fallback, min, max);
+            }
         }
     }
 
-    if ('afterMinutes' in input) {
-        const raw = Number(input.afterMinutes);
-        if (!Number.isFinite(raw) || raw < 1 || raw > 120) {
-            errors.push('دقائق أذكار ما بعد الصلاة يجب أن تكون بين 1 و 120');
+    // ── Daily Schedule Time (HH:MM) ──
+    if ('dailyScheduleTime' in input) {
+        const tm = String(input.dailyScheduleTime ?? '').trim();
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(tm)) {
+            errors.push('وقت الجدول اليومي يجب أن يكون بصيغة HH:MM مثل 00:05 أو 05:00');
         } else {
-            next.afterMinutes = clampInt(raw, 25, 1, 120);
+            next.dailyScheduleTime = tm;
+        }
+    }
+
+    // ── Embed Style & Dynamic Banner Mode ──
+    if ('embedStyle' in input) {
+        const st = String(input.embedStyle ?? '').trim();
+        if (!EMBED_STYLES.has(st)) {
+            errors.push('نمط الإيمبد غير صالح (luxury / detailed / minimal / classic)');
+        } else {
+            next.embedStyle = st;
+        }
+    }
+
+    if ('embedBannerMode' in input) {
+        const bm = String(input.embedBannerMode ?? '').trim();
+        if (!BANNER_PRESET_MODES.has(bm)) {
+            errors.push('وضع بانر الإيمبد غير صالح');
+        } else {
+            next.embedBannerMode = bm;
         }
     }
 
@@ -271,9 +400,18 @@ function sanitizeSettings(input, current = DEFAULT_SETTINGS, guild = null) {
     if ('embedColor' in input) {
         const color = String(input.embedColor ?? '').trim();
         if (!isValidHexColor(color)) {
-            errors.push('لون الإيمبد يجب أن يكون بصيغة Hex مثل #5d4037');
+            errors.push('لون الإيمبد يجب أن يكون بصيغة Hex مثل #1f8a5b');
         } else {
             next.embedColor = color.toLowerCase();
+        }
+    }
+
+    if ('embedAuthor' in input) {
+        const a = String(input.embedAuthor ?? '').trim();
+        if (a.length > 100) {
+            errors.push('نص الترويسة (Author) يجب ألا يتجاوز 100 حرف');
+        } else {
+            next.embedAuthor = a;
         }
     }
 
@@ -288,8 +426,8 @@ function sanitizeSettings(input, current = DEFAULT_SETTINGS, guild = null) {
 
     if ('customMessage' in input) {
         const m = String(input.customMessage ?? '').trim();
-        if (m.length > 400) {
-            errors.push('الرسالة الإضافية يجب ألا تتجاوز 400 حرف');
+        if (m.length > 500) {
+            errors.push('الرسالة الإضافية يجب ألا تتجاوز 500 حرف');
         } else {
             next.customMessage = m;
         }
@@ -331,7 +469,7 @@ function sanitizeSettings(input, current = DEFAULT_SETTINGS, guild = null) {
     if (explicitAvatarMode) {
         const mode = String(input.avatarMode ?? '').trim();
         if (!PROFILE_MODES.has(mode)) {
-            errors.push('وضع الأيقونة غير صالح (server / default / custom)');
+            errors.push('وضع الأيقونة غير صالح (server / logo / default / custom)');
         } else {
             next.avatarMode = mode;
         }
@@ -340,13 +478,12 @@ function sanitizeSettings(input, current = DEFAULT_SETTINGS, guild = null) {
     if (explicitBannerMode) {
         const mode = String(input.bannerMode ?? '').trim();
         if (!PROFILE_MODES.has(mode)) {
-            errors.push('وضع البانر غير صالح (server / default / custom)');
+            errors.push('وضع البانر غير صالح (server / logo / default / custom)');
         } else {
             next.bannerMode = mode;
         }
     }
 
-    // Legacy boolean toggle support (e.g. from /setup copy_profile)
     if ('copyProfile' in input && !explicitAvatarMode && !explicitBannerMode) {
         if (typeof input.copyProfile === 'boolean') {
             next.copyProfile = input.copyProfile;
@@ -396,11 +533,14 @@ function sanitizeSettings(input, current = DEFAULT_SETTINGS, guild = null) {
 }
 
 module.exports = {
+    APP_NAME,
     CREDIT_TEXT,
     PRAYERS,
     PRAYER_ORDER,
     METHODS,
     METHOD_IDS,
+    EMBED_PRESETS,
+    DEFAULT_OFFSETS,
     DEFAULT_SETTINGS,
     SENDABLE_CHANNEL_TYPES,
     isSnowflake,
@@ -413,5 +553,6 @@ module.exports = {
     getMethodLabel,
     applyTemplate,
     buildFooterText,
+    normalizeOffsets,
     sanitizeSettings,
 };

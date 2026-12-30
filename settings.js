@@ -2,7 +2,7 @@
 // Supports DATA_DIR env var for Railway persistent Volumes (e.g. DATA_DIR=/data).
 const fs = require('fs');
 const path = require('path');
-const { DEFAULT_SETTINGS, METHOD_IDS, parseMentionFromEnv, isValidHttpUrl } = require('./options');
+const { DEFAULT_SETTINGS, METHOD_IDS, parseMentionFromEnv, isValidHttpUrl, normalizeOffsets } = require('./options');
 
 const DEFAULT_DATA_DIR = process.env.DATA_DIR || __dirname;
 const DEFAULT_FILE = path.join(DEFAULT_DATA_DIR, 'settings.json');
@@ -44,6 +44,7 @@ function createSettingsStore(filePath = DEFAULT_FILE) {
             prayers: Array.isArray(saved?.prayers)
                 ? [...saved.prayers]
                 : [...DEFAULT_SETTINGS.prayers],
+            offsets: normalizeOffsets(saved?.offsets, DEFAULT_SETTINGS.offsets),
         };
         // Backward compatibility for older settings.json records that only had copyProfile
         if (!saved?.avatarMode && saved?.copyProfile === false) merged.avatarMode = 'default';
