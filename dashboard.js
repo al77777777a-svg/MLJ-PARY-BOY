@@ -10,9 +10,11 @@ const {
     APP_NAME,
     CREDIT_TEXT,
     SENDABLE_CHANNEL_TYPES,
+    VOICE_CHANNEL_TYPES,
     isSnowflake,
     sanitizeSettings,
 } = require('./options');
+const { getUpcomingOccasions, isRamadan, daysUntilHijriDate } = require('./islamic-events');
 const { getPrayerData, getCurrentPrayer } = require('./prayer');
 const {
     sendPrayerNotification,
@@ -29,6 +31,9 @@ const STATIC_ASSETS = new Map([
     ['/assets/banner-twilight.jpg', { file: 'banner-twilight.jpg', mime: 'image/jpeg' }],
     ['/assets/banner-dawn.jpg',     { file: 'banner-dawn.jpg',     mime: 'image/jpeg' }],
     ['/assets/banner-day.jpg',      { file: 'banner-day.jpg',      mime: 'image/jpeg' }],
+    ['/assets/banner-asr.jpg',      { file: 'banner-asr.jpg',      mime: 'image/jpeg' }],
+    ['/assets/banner-maghrib.jpg',  { file: 'banner-maghrib.jpg',  mime: 'image/jpeg' }],
+    ['/assets/banner-ramadan.jpg',  { file: 'banner-ramadan.jpg',  mime: 'image/jpeg' }],
     ['/favicon.ico',                { file: 'logo.jpg',            mime: 'image/jpeg' }],
 ]);
 
@@ -133,7 +138,7 @@ function resolveDashboardBaseUrl(env, port) {
     return `http://localhost:${port}`;
 }
 
-function createDashboard({ client, settingsStore, scheduler, profileManager, env = process.env }) {
+function createDashboard({ client, settingsStore, scheduler, profileManager, voiceManager = null, env = process.env }) {
     const port = Number(env.PORT) || 3000;
     const host = (env.HOST || '0.0.0.0').trim();
     const rawBaseUrl = resolveDashboardBaseUrl(env, port);
@@ -176,7 +181,9 @@ function createDashboard({ client, settingsStore, scheduler, profileManager, env
             PermissionFlagsBits.EmbedLinks |
             PermissionFlagsBits.AttachFiles |
             PermissionFlagsBits.MentionEveryone |
-            PermissionFlagsBits.ChangeNickname
+            PermissionFlagsBits.ChangeNickname |
+            PermissionFlagsBits.Connect |
+            PermissionFlagsBits.Speak
         ).toString();
         const extra = guildId ? `&guild_id=${encodeURIComponent(guildId)}` : '';
         return `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(id)}&scope=bot%20applications.commands&permissions=${perms}${extra}`;
@@ -376,10 +383,14 @@ function createDashboard({ client, settingsStore, scheduler, profileManager, env
                 return sendJson(res, 200, {
                     timings: pd.timings,
                     sunrise: pd.sunrise,
+                    imsak: pd.imsak,
                     hijri: pd.hijri,
                     qibla: pd.qibla,
                     timezone: pd.timezone,
                     dateKey: pd.dateKey,
+                    inRamadan: isRamadan(pd.hijri),
+                    daysToRamadan: daysUntilHijriDate(pd.hijri, 9, 1),
+                    occasions: getUpcomingOccasions(pd.hijri),
                 });
             }
 
@@ -450,8 +461,9 @@ function createDashboard({ client, settingsStore, scheduler, profileManager, env
                         avatarUrl,
                         isBotOwner: ownerFlag,
                         guilds,
-                        // STRICT: only the Bot Owner receives all bot servers!
+                        // STRICT: only the Bot Owner receives all bot servers & activity logs!
                         ownerServers: ownerFlag ? buildOwnerServerList() : null,
+                        recentLogs: ownerFlag && scheduler?.getRecentLogs ? scheduler.getRecentLogs() : null,
                     },
                     csrfToken: session.csrfToken,
                 });
@@ -493,6 +505,11 @@ function createDashboard({ client, settingsStore, scheduler, profileManager, env
                         .sort((a, b) => (a.rawPosition ?? 0) - (b.rawPosition ?? 0))
                         .map((c) => ({ id: c.id, name: c.name }));
 
+                    const voiceChannels = [...guild.channels.cache.values()]
+                        .filter((c) => VOICE_CHANNEL_TYPES.has(c.type))
+                        .sort((a, b) => (a.rawPosition ?? 0) - (b.rawPosition ?? 0))
+                        .map((c) => ({ id: c.id, name: c.name }));
+
                     const roles = [...guild.roles.cache.values()]
                         .filter((r) => r.id !== guild.id && !r.managed)
                         .sort((a, b) => (b.position ?? 0) - (a.position ?? 0))
@@ -500,6 +517,7 @@ function createDashboard({ client, settingsStore, scheduler, profileManager, env
 
                     let timings = null;
                     let sunrise = null;
+                    let imsak = null;
                     let hijri = null;
                     let qibla = null;
                     let timezone = null;
@@ -508,6 +526,7 @@ function createDashboard({ client, settingsStore, scheduler, profileManager, env
                         const pd = await getPrayerData(settings);
                         timings = pd.timings;
                         sunrise = pd.sunrise;
+                        imsak = pd.imsak;
                         hijri = pd.hijri;
                         qibla = pd.qibla;
                         timezone = pd.timezone;
@@ -528,12 +547,19 @@ function createDashboard({ client, settingsStore, scheduler, profileManager, env
                             ownerName: ownerUser ? (ownerUser.globalName || ownerUser.username) : '',
                         },
                         isBotOwner: isBotOwner(session.user.id),
+                        voiceAvailable: voiceManager ? voiceManager.isAvailable() : false,
+                        hasAudioFile: voiceManager ? voiceManager.hasAudioFile() : false,
                         channels,
+                        voiceChannels,
                         roles,
                         settings,
                         timings,
                         sunrise,
+                        imsak,
                         hijri,
+                        inRamadan: isRamadan(hijri),
+                        daysToRamadan: daysUntilHijriDate(hijri, 9, 1),
+                        occasions: getUpcomingOccasions(hijri),
                         qibla,
                         timezone,
                         dateKey,

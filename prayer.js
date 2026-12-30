@@ -119,10 +119,15 @@ async function fetchFromAladhan({ city, country, method, school = '0' }) {
     }
 
     const sunrise = data.data.timings.Sunrise ? data.data.timings.Sunrise.split(' ')[0] : null;
+    const imsak = data.data.timings.Imsak
+        ? data.data.timings.Imsak.split(' ')[0]
+        : subtractMinutes(timings.Fajr, 10);
     const h = data.data.date?.hijri;
     const hijri = h
         ? {
             day: h.day,
+            dayNumber: Number(h.day),
+            monthNumber: Number(h.month?.number),
             monthAr: h.month?.ar || '',
             monthEn: h.month?.en || '',
             year: h.year,
@@ -142,6 +147,7 @@ async function fetchFromAladhan({ city, country, method, school = '0' }) {
     return {
         timings,
         sunrise,
+        imsak,
         hijri,
         timezone,
         latitude: Number.isFinite(latitude) ? latitude : null,
@@ -203,6 +209,7 @@ async function getPrayerData(settings, { force = false } = {}) {
         ...base,
         timings: applyOffsets(base.timings, settings.offsets),
         rawTimings: base.timings,
+        imsak: base.imsak ? addMinutes(base.imsak, settings.offsets?.Fajr || 0) : subtractMinutes(applyOffsets(base.timings, settings.offsets).Fajr, 10),
     };
 }
 

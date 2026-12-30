@@ -1,7 +1,7 @@
 {
   "name": "discord-prayer-bot",
-  "version": "1.0.0",
-  "description": "بوت دسكورد لتنبيه مواقيت الصلاة بتوقيت الإمارات",
+  "version": "2.0.0",
+  "description": "MLJ-PARY-BOY — بوت مواقيت الصلاة والأذكار ورمضان والأعياد (Made by MsTe)",
   "main": "bot.js",
   "scripts": {
     "start": "node bot.js",
@@ -11,6 +11,11 @@
     "discord.js": "^14.16.3",
     "node-cron": "^3.0.3",
     "dotenv": "^16.4.7"
+  },
+  "optionalDependencies": {
+    "@discordjs/voice": "^0.19.0",
+    "@snazzah/davey": "^0.1.6",
+    "ffmpeg-static": "^5.2.0"
   },
   "engines": {
     "node": ">=18.0.0"

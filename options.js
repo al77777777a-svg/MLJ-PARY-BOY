@@ -14,6 +14,15 @@ const PRAYERS = {
 
 const PRAYER_ORDER = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
+// Unique visual theme (color + photorealistic mosque banner + concise line) for each prayer
+const PRAYER_THEMES = Object.freeze({
+    Fajr:    { color: '#60a5fa', banner: 'banner-dawn.jpg',     quoteAr: 'الصلاة خير من النوم 🌅',               quoteEn: 'Prayer is better than sleep.' },
+    Dhuhr:   { color: '#fbbf24', banner: 'banner-day.jpg',      quoteAr: 'أرحنا بها يا بلال ☀️',                 quoteEn: 'Find peace in prayer.' },
+    Asr:     { color: '#fb923c', banner: 'banner-asr.jpg',      quoteAr: 'حافظوا على الصلاة الوسطى 🌤️',          quoteEn: 'Guard the middle prayer.' },
+    Maghrib: { color: '#f472b6', banner: 'banner-maghrib.jpg',  quoteAr: 'تقبّل الله طاعتكم 🌇',                 quoteEn: 'May Allah accept your prayers.' },
+    Isha:    { color: '#a78bfa', banner: 'banner-twilight.jpg', quoteAr: 'نورٌ في الدنيا والآخرة 🌙',            quoteEn: 'Light in this world and the next.' },
+});
+
 // Complete Aladhan API calculation methods (verified IDs 0-23; 6 is reserved)
 const METHODS = [
     { id: '16', label: 'دبي / الإمارات (Dubai)',                        en: 'Dubai / UAE' },
@@ -47,7 +56,7 @@ const LANGS = new Set(['ar', 'en']);
 const PROFILE_MODES = new Set(['server', 'logo', 'default', 'custom']);
 const THUMB_MODES = new Set(['server', 'logo', 'custom', 'none']);
 const EMBED_STYLES = new Set(['luxury', 'detailed', 'minimal', 'classic']);
-const BANNER_PRESET_MODES = new Set(['auto', 'twilight', 'dawn', 'day', 'custom', 'none']);
+const BANNER_PRESET_MODES = new Set(['auto', 'twilight', 'dawn', 'day', 'asr', 'maghrib', 'ramadan', 'custom', 'none']);
 
 const EMBED_PRESETS = [
     { id: 'emerald', name: 'زمردي ملكي',   color: '#1f9d6b' },
@@ -90,10 +99,21 @@ const DEFAULT_SETTINGS = Object.freeze({
     fridayKahf: true,        // Friday Surah Al-Kahf reminder at 09:00 local time
     dailySchedule: false,    // Daily full prayer table auto-post
     dailyScheduleTime: '00:05',
+    ramadanMode: true,       // Auto-switches in Hijri month 9: Imsak, Suhoor reminder, Iftar dua
+    suhoorMinutes: 30,       // Minutes before Fajr for Suhoor reminder in Ramadan
+    autoOccasions: true,     // Auto-greetings for Ramadan, Eid, Arafah, Ashura, Hijri New Year
+    whiteDaysReminder: false,// 13, 14, 15 Hijri fasting reminder
+    monThuFasting: false,    // Sunnah Mon/Thu fasting reminder
+
+    // Voice Adhan & Live Prayer Clock Channel
+    voiceChannelId: '',      // Optional voice channel where bot joins to play adhan.mp3
+    voiceAdhan: false,
+    statusChannelId: '',     // Optional voice channel renamed automatically e.g. "🕌 العصر • 15:25"
 
     // Full embed customization
     embedStyle: 'luxury',    // 'luxury' | 'detailed' | 'minimal' | 'classic'
-    embedBannerMode: 'auto', // 'auto' (rotates by prayer time!) | 'twilight' | 'dawn' | 'day' | 'custom' | 'none'
+    embedBannerMode: 'auto', // 'auto' (unique banner per prayer!) | 'twilight' | 'dawn' | 'day' | 'asr' | 'maghrib' | 'ramadan' | 'custom' | 'none'
+    autoPrayerTheme: true,   // Unique color + quote per prayer (Fajr/Dhuhr/Asr/Maghrib/Isha)
     embedColor: '#e5bf52',
     embedAuthor: '',
     adhanTitle: 'حـان الآن موعد صلاة {prayer} {emoji}',
@@ -121,6 +141,11 @@ const DEFAULT_SETTINGS = Object.freeze({
 const SENDABLE_CHANNEL_TYPES = new Set([
     ChannelType.GuildText,
     ChannelType.GuildAnnouncement,
+]);
+
+const VOICE_CHANNEL_TYPES = new Set([
+    ChannelType.GuildVoice,
+    ChannelType.GuildStageVoice,
 ]);
 
 function isSnowflake(str) {
@@ -334,9 +359,31 @@ function sanitizeSettings(input, current = DEFAULT_SETTINGS, guild = null) {
         }
     }
 
+    for (const vcField of ['voiceChannelId', 'statusChannelId']) {
+        if (vcField in input) {
+            const ch = input[vcField] ? String(input[vcField]).trim() : '';
+            if (!ch) {
+                next[vcField] = '';
+            } else if (!isSnowflake(ch)) {
+                errors.push('قناة صوتية غير صالحة');
+            } else if (guild) {
+                const found = guild.channels?.cache?.get(ch);
+                if (!found || !VOICE_CHANNEL_TYPES.has(found.type)) {
+                    errors.push('القناة الصوتية غير موجودة في هذا السيرفر');
+                } else {
+                    next[vcField] = ch;
+                }
+            } else {
+                next[vcField] = ch;
+            }
+        }
+    }
+
     for (const key of [
         'preReminder', 'adhan', 'adhanAudio', 'afterPrayer', 'morning', 'evening',
-        'fridayKahf', 'dailySchedule', 'showHijriDate', 'showSunrise', 'showCountdown',
+        'fridayKahf', 'dailySchedule', 'ramadanMode', 'autoOccasions',
+        'whiteDaysReminder', 'monThuFasting', 'voiceAdhan', 'autoPrayerTheme',
+        'showHijriDate', 'showSunrise', 'showCountdown',
         'showTimestamp', 'showDashboardButton',
     ]) {
         if (key in input) {
@@ -355,6 +402,7 @@ function sanitizeSettings(input, current = DEFAULT_SETTINGS, guild = null) {
         ['afterMinutes', 25, 1, 120, 'دقائق أذكار ما بعد الصلاة يجب أن تكون بين 1 و 120'],
         ['morningDelay', 27, 1, 180, 'دقائق أذكار الصباح بعد الفجر يجب أن تكون بين 1 و 180'],
         ['eveningDelay', 27, 1, 180, 'دقائق أذكار المساء بعد العصر يجب أن تكون بين 1 و 180'],
+        ['suhoorMinutes', 30, 5, 90, 'دقائق تذكير السحور يجب أن تكون بين 5 و 90'],
     ];
     for (const [key, fallback, min, max, errMsg] of intRanges) {
         if (key in input) {
@@ -537,12 +585,14 @@ module.exports = {
     CREDIT_TEXT,
     PRAYERS,
     PRAYER_ORDER,
+    PRAYER_THEMES,
     METHODS,
     METHOD_IDS,
     EMBED_PRESETS,
     DEFAULT_OFFSETS,
     DEFAULT_SETTINGS,
     SENDABLE_CHANNEL_TYPES,
+    VOICE_CHANNEL_TYPES,
     isSnowflake,
     isValidHttpUrl,
     isValidHexColor,
