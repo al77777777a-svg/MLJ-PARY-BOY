@@ -138,7 +138,7 @@ function resolveDashboardBaseUrl(env, port) {
     return `http://localhost:${port}`;
 }
 
-function createDashboard({ client, settingsStore, scheduler, profileManager, voiceManager = null, env = process.env }) {
+function createDashboard({ client, settingsStore, scheduler, profileManager, voiceManager = null, getBotConfig = () => null, onBotConfigChanged = null, env = process.env }) {
     const port = Number(env.PORT) || 3000;
     const host = (env.HOST || '0.0.0.0').trim();
     const rawBaseUrl = resolveDashboardBaseUrl(env, port);
@@ -396,12 +396,14 @@ function createDashboard({ client, settingsStore, scheduler, profileManager, voi
 
             // ── Pages ──
             if (req.method === 'GET' && (p === '/' || /^\/server\/\d{17,20}$/.test(p))) {
+                const bc = getBotConfig();
                 return sendHtml(res, 200, renderHtmlPage({
                     configured,
                     baseUrl: rawBaseUrl,
                     inviteUrl: buildInviteUrl(),
                     botName: client.user?.username || APP_NAME,
                     guildCount: client.guilds?.cache?.size ?? 0,
+                    botProfile: bc ? bc.get() : null,
                 }));
             }
 
@@ -461,9 +463,10 @@ function createDashboard({ client, settingsStore, scheduler, profileManager, voi
                         avatarUrl,
                         isBotOwner: ownerFlag,
                         guilds,
-                        // STRICT: only the Bot Owner receives all bot servers & activity logs!
+                        // STRICT: only the Bot Owner receives all bot servers, logs & global config!
                         ownerServers: ownerFlag ? buildOwnerServerList() : null,
                         recentLogs: ownerFlag && scheduler?.getRecentLogs ? scheduler.getRecentLogs() : null,
+                        botConfig: ownerFlag && getBotConfig() ? getBotConfig().get() : null,
                     },
                     csrfToken: session.csrfToken,
                 });
@@ -477,6 +480,28 @@ function createDashboard({ client, settingsStore, scheduler, profileManager, voi
                     return sendJson(res, 403, { error: 'هذه القائمة خاصة بمالك البوت فقط' });
                 }
                 return sendJson(res, 200, { servers: buildOwnerServerList() });
+            }
+
+            // ── API: Bot Owner ONLY global Bot Config (About Me & Custom Status) ──
+            if (p === '/api/owner/bot-config') {
+                const session = getSession(req);
+                if (!session) return sendJson(res, 401, { error: 'يرجى تسجيل الدخول' });
+                if (!isBotOwner(session.user.id)) {
+                    return sendJson(res, 403, { error: 'هذا الإعداد خاص بمالك البوت فقط' });
+                }
+                const bc = getBotConfig();
+                if (!bc) return sendJson(res, 503, { error: 'Bot config unavailable' });
+                if (req.method === 'GET') {
+                    return sendJson(res, 200, { botConfig: bc.get() });
+                }
+                if (req.method === 'POST') {
+                    if (!requireCsrf(req, session)) return sendJson(res, 403, { error: 'Invalid CSRF token' });
+                    const body = await readJsonBody(req);
+                    const result = bc.update(body);
+                    if (!result.ok) return sendJson(res, 400, { error: result.errors.join(' | ') });
+                    if (onBotConfigChanged) await onBotConfigChanged(result.config);
+                    return sendJson(res, 200, { ok: true, botConfig: result.config });
+                }
             }
 
             // ── API: Guild endpoints ──

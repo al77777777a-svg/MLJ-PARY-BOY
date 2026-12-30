@@ -12,6 +12,7 @@ const {
     ButtonStyle,
     StringSelectMenuBuilder,
     ChannelSelectMenuBuilder,
+    RoleSelectMenuBuilder,
     ChannelType,
 } = require('discord.js');
 const {
@@ -109,6 +110,24 @@ function buildCommandDefinitions() {
         new SlashCommandBuilder().setName('testadhan').setDescription('🔔 تجربة الأذان (للإدارة)').setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
         new SlashCommandBuilder().setName('settings').setDescription('⚙️ عرض الإعدادات الحالية').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
         new SlashCommandBuilder()
+            .setName('owner')
+            .setDescription('👑 تحكم مالك البوت (الوصف، الحالة بدون Watching، السيرفرات)')
+            .addStringOption((o) =>
+                o.setName('action').setDescription('الإجراء').setRequired(true).addChoices(
+                    { name: '📊 قائمة كل السيرفرات واللوق', value: 'servers' },
+                    { name: '📝 تعديل وصف البوت (About Me)', value: 'description' },
+                    { name: '✨ تعديل الحالة المخصصة (بدون Watching)', value: 'status' },
+                    { name: '🔄 مزامنة البروفايل الآن', value: 'sync' }
+                )
+            )
+            .addStringOption((o) => o.setName('value').setDescription('النص الجديد (للوصف أو الحالة)'))
+            .addStringOption((o) => o.setName('type').setDescription('نوع الحالة').addChoices(
+                { name: '✨ مخصص (بدون Watching)', value: 'custom' },
+                { name: '🎮 Playing', value: 'playing' },
+                { name: '🎧 Listening', value: 'listening' },
+                { name: '🏆 Competing', value: 'competing' }
+            )),
+        new SlashCommandBuilder()
             .setName('setup')
             .setDescription('🛠️ ضبط القناة والدولة والإمارة/المدينة والخيارات')
             .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
@@ -157,7 +176,7 @@ async function registerCommands(token, clientId) {
     const rest = new REST().setToken(token);
     try {
         await rest.put(Routes.applicationCommands(clientId), { body: buildCommandDefinitions() });
-        console.log('✅ تم تسجيل 24 أمر Slash + Autocomplete');
+        console.log('✅ تم تسجيل 25 أمر Slash + Autocomplete');
     } catch (err) {
         console.error('❌ تسجيل الأوامر:', err.message);
     }
@@ -239,47 +258,105 @@ function buildSettingsEmbed(guild, settings, dashboardUrl) {
     return embed;
 }
 
-function buildControlPanelMessage(guild, settings, dashboardUrl) {
+function buildControlPanelMessage(guild, settings, dashboardUrl, page = 'basic') {
+    const on = (v) => (v ? 'ON' : 'OFF');
+    const st = (v) => (v ? ButtonStyle.Success : ButtonStyle.Secondary);
     const embed = buildSettingsEmbed(guild, settings, dashboardUrl);
-    embed.setTitle(`🎛️ لوحة ${guild.name}`);
-    embed.setDescription('> عدّل الإعدادات مباشرة بالأزرار والقوائم:');
+    embed.setTitle(
+        page === 'ramadan' ? `🌙 رمضان والصوت — ${guild.name}`
+            : page === 'style' ? `🎨 المظهر — ${guild.name}`
+                : `🎛️ لوحة ${guild.name}`
+    );
+    embed.setDescription(
+        page === 'ramadan' ? '> اضبط الروم الصوتي، ساعة التوقيت، رمضان، والأعياد:'
+            : page === 'style' ? '> خصّص تصميم الإيمبد، صور المساجد، والتفاصيل:'
+                : '> عدّل كل إعدادات البوت مباشرة من هنا (بدون فتح الموقع):'
+    );
 
-    const rowCh = new ActionRowBuilder().addComponents(
-        new ChannelSelectMenuBuilder().setCustomId('pb:channel').setPlaceholder('📢 اختر قناة التنبيهات...').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
-    );
-    const rowStyle = new ActionRowBuilder().addComponents(
-        new StringSelectMenuBuilder().setCustomId('pb:style').setPlaceholder('🎨 تصميم الإيمبد...').addOptions([
-            { label: '✨ فاخر', value: 'luxury', default: settings.embedStyle === 'luxury' },
-            { label: '📅 مفصّل بالجدول', value: 'detailed', default: settings.embedStyle === 'detailed' },
-            { label: '💎 مختصر', value: 'minimal', default: settings.embedStyle === 'minimal' },
-            { label: '🕰️ كلاسيكي', value: 'classic', default: settings.embedStyle === 'classic' },
-        ])
-    );
-    const rowBanner = new ActionRowBuilder().addComponents(
-        new StringSelectMenuBuilder().setCustomId('pb:banner').setPlaceholder('🖼️ صور المساجد...').addOptions([
-            { label: '🔄 تلقائي لكل صلاة (5 صور)', value: 'auto', default: (settings.embedBannerMode || 'auto') === 'auto' },
-            { label: '🌙 رمضان والعيد', value: 'ramadan', default: settings.embedBannerMode === 'ramadan' },
-            { label: '🌅 الفجر', value: 'dawn', default: settings.embedBannerMode === 'dawn' },
-            { label: '☀️ الظهر', value: 'day', default: settings.embedBannerMode === 'day' },
-            { label: '🌤️ العصر', value: 'asr', default: settings.embedBannerMode === 'asr' },
-            { label: '🌇 المغرب', value: 'maghrib', default: settings.embedBannerMode === 'maghrib' },
-            { label: '🌃 العشاء', value: 'twilight', default: settings.embedBannerMode === 'twilight' },
-        ])
-    );
-    const rowToggles = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('pb:toggle:autoPrayerTheme').setStyle(settings.autoPrayerTheme !== false ? ButtonStyle.Success : ButtonStyle.Secondary).setLabel(`5 ثيمات: ${settings.autoPrayerTheme !== false ? 'ON' : 'OFF'}`),
-        new ButtonBuilder().setCustomId('pb:toggle:ramadanMode').setStyle(settings.ramadanMode !== false ? ButtonStyle.Success : ButtonStyle.Secondary).setLabel(`رمضان: ${settings.ramadanMode !== false ? 'ON' : 'OFF'}`),
-        new ButtonBuilder().setCustomId('pb:toggle:autoOccasions').setStyle(settings.autoOccasions !== false ? ButtonStyle.Success : ButtonStyle.Secondary).setLabel(`الأعياد: ${settings.autoOccasions !== false ? 'ON' : 'OFF'}`),
-        new ButtonBuilder().setCustomId('pb:toggle:dailySchedule').setStyle(settings.dailySchedule ? ButtonStyle.Success : ButtonStyle.Secondary).setLabel(`الجدول: ${settings.dailySchedule ? 'ON' : 'OFF'}`),
-        new ButtonBuilder().setCustomId('pb:toggle:fridayKahf').setStyle(settings.fridayKahf !== false ? ButtonStyle.Success : ButtonStyle.Secondary).setLabel(`الكهف: ${settings.fridayKahf !== false ? 'ON' : 'OFF'}`)
-    );
-    const rowActions = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('pb:action:test').setStyle(ButtonStyle.Primary).setLabel('🔔 تست'),
-        new ButtonBuilder().setCustomId('pb:action:schedule').setStyle(ButtonStyle.Primary).setLabel('📅 جدول اليوم'),
+    const rows = [];
+    if (page === 'ramadan') {
+        rows.push(new ActionRowBuilder().addComponents(
+            new ChannelSelectMenuBuilder().setCustomId('pb:voice').setPlaceholder('🔊 اختر روم الأذان الصوتي...').addChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice)
+        ));
+        rows.push(new ActionRowBuilder().addComponents(
+            new ChannelSelectMenuBuilder().setCustomId('pb:status').setPlaceholder('🕒 اختر قناة التوقيت الحية...').addChannelTypes(ChannelType.GuildVoice)
+        ));
+        rows.push(new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId('pb:toggle:voiceAdhan:ramadan').setStyle(st(settings.voiceAdhan)).setLabel(`صوت بالروم: ${on(settings.voiceAdhan)}`),
+            new ButtonBuilder().setCustomId('pb:toggle:ramadanMode:ramadan').setStyle(st(settings.ramadanMode !== false)).setLabel(`رمضان: ${on(settings.ramadanMode !== false)}`),
+            new ButtonBuilder().setCustomId('pb:toggle:autoOccasions:ramadan').setStyle(st(settings.autoOccasions !== false)).setLabel(`الأعياد: ${on(settings.autoOccasions !== false)}`),
+            new ButtonBuilder().setCustomId('pb:toggle:whiteDaysReminder:ramadan').setStyle(st(settings.whiteDaysReminder)).setLabel(`البيض: ${on(settings.whiteDaysReminder)}`),
+            new ButtonBuilder().setCustomId('pb:toggle:monThuFasting:ramadan').setStyle(st(settings.monThuFasting)).setLabel(`إثنين/خميس: ${on(settings.monThuFasting)}`)
+        ));
+    } else if (page === 'style') {
+        rows.push(new ActionRowBuilder().addComponents(
+            new StringSelectMenuBuilder().setCustomId('pb:style').setPlaceholder('🎨 تصميم الإيمبد...').addOptions([
+                { label: '✨ فاخر', value: 'luxury', default: settings.embedStyle === 'luxury' },
+                { label: '📅 مفصّل بالجدول', value: 'detailed', default: settings.embedStyle === 'detailed' },
+                { label: '💎 مختصر', value: 'minimal', default: settings.embedStyle === 'minimal' },
+                { label: '🕰️ كلاسيكي', value: 'classic', default: settings.embedStyle === 'classic' },
+            ])
+        ));
+        rows.push(new ActionRowBuilder().addComponents(
+            new StringSelectMenuBuilder().setCustomId('pb:banner').setPlaceholder('🖼️ صور المساجد...').addOptions([
+                { label: '🔄 تلقائي لكل صلاة (5 صور)', value: 'auto', default: (settings.embedBannerMode || 'auto') === 'auto' },
+                { label: '🌙 رمضان والعيد', value: 'ramadan', default: settings.embedBannerMode === 'ramadan' },
+                { label: '🌅 الفجر', value: 'dawn', default: settings.embedBannerMode === 'dawn' },
+                { label: '☀️ الظهر', value: 'day', default: settings.embedBannerMode === 'day' },
+                { label: '🌤️ العصر', value: 'asr', default: settings.embedBannerMode === 'asr' },
+                { label: '🌇 المغرب', value: 'maghrib', default: settings.embedBannerMode === 'maghrib' },
+                { label: '🌃 العشاء', value: 'twilight', default: settings.embedBannerMode === 'twilight' },
+                { label: '🚫 بدون صورة', value: 'none', default: settings.embedBannerMode === 'none' },
+            ])
+        ));
+        rows.push(new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId('pb:toggle:autoPrayerTheme:style').setStyle(st(settings.autoPrayerTheme !== false)).setLabel(`5 ثيمات: ${on(settings.autoPrayerTheme !== false)}`),
+            new ButtonBuilder().setCustomId('pb:toggle:showHijriDate:style').setStyle(st(settings.showHijriDate !== false)).setLabel(`الهجري: ${on(settings.showHijriDate !== false)}`),
+            new ButtonBuilder().setCustomId('pb:toggle:showSunrise:style').setStyle(st(settings.showSunrise)).setLabel(`الشروق: ${on(settings.showSunrise)}`),
+            new ButtonBuilder().setCustomId('pb:toggle:showDashboardButton:style').setStyle(st(settings.showDashboardButton !== false)).setLabel(`زر الموقع: ${on(settings.showDashboardButton !== false)}`),
+            new ButtonBuilder().setCustomId('pb:toggle:copyProfile:style').setStyle(st(settings.copyProfile)).setLabel(`صورة السيرفر: ${on(settings.copyProfile)}`)
+        ));
+    } else {
+        rows.push(new ActionRowBuilder().addComponents(
+            new ChannelSelectMenuBuilder().setCustomId('pb:channel').setPlaceholder('📢 اختر قناة التنبيهات...').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+        ));
+        rows.push(new ActionRowBuilder().addComponents(
+            new StringSelectMenuBuilder().setCustomId('pb:mention').setPlaceholder('🔔 المنشن عند الأذان...').addOptions([
+                { label: '🔕 بدون منشن', value: 'none', default: settings.mention === 'none' },
+                { label: '@everyone', value: 'everyone', default: settings.mention === 'everyone' },
+                { label: '@here', value: 'here', default: settings.mention === 'here' },
+            ])
+        ));
+        rows.push(new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId('pb:toggle:preReminder:basic').setStyle(st(settings.preReminder)).setLabel(`قبل الأذان: ${on(settings.preReminder)}`),
+            new ButtonBuilder().setCustomId('pb:toggle:adhanAudio:basic').setStyle(st(settings.adhanAudio)).setLabel(`ملف MP3: ${on(settings.adhanAudio)}`),
+            new ButtonBuilder().setCustomId('pb:toggle:afterPrayer:basic').setStyle(st(settings.afterPrayer)).setLabel(`أذكار الصلاة: ${on(settings.afterPrayer)}`),
+            new ButtonBuilder().setCustomId('pb:toggle:dailySchedule:basic').setStyle(st(settings.dailySchedule)).setLabel(`الجدول اليومي: ${on(settings.dailySchedule)}`),
+            new ButtonBuilder().setCustomId('pb:toggle:fridayKahf:basic').setStyle(st(settings.fridayKahf !== false)).setLabel(`الكهف: ${on(settings.fridayKahf !== false)}`)
+        ));
+    }
+
+    // Page navigation row
+    rows.push(new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('pb:page:basic').setStyle(page === 'basic' ? ButtonStyle.Primary : ButtonStyle.Secondary).setLabel('⚙️ الأساسيات'),
+        new ButtonBuilder().setCustomId('pb:page:ramadan').setStyle(page === 'ramadan' ? ButtonStyle.Primary : ButtonStyle.Secondary).setLabel('🌙 رمضان والصوت'),
+        new ButtonBuilder().setCustomId('pb:page:style').setStyle(page === 'style' ? ButtonStyle.Primary : ButtonStyle.Secondary).setLabel('🎨 المظهر'),
+        new ButtonBuilder().setCustomId('pb:action:test').setStyle(ButtonStyle.Success).setLabel('🔔 تست'),
+        new ButtonBuilder().setCustomId('pb:action:schedule').setStyle(ButtonStyle.Secondary).setLabel('📅 جدول اليوم')
+    ));
+
+    // Action & Direct Website Link row
+    const linkRow = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('pb:action:sync').setStyle(ButtonStyle.Secondary).setLabel('🖼️ تحديث المظهر')
     );
-    if (dashboardUrl) rowActions.addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${dashboardUrl.replace(/\/+$/, '')}/server/${guild.id}`).setLabel('🌐 الموقع'));
-    return { embeds: [embed], components: [rowCh, rowStyle, rowBanner, rowToggles, rowActions] };
+    if (dashboardUrl) {
+        linkRow.addComponents(
+            new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${dashboardUrl.replace(/\/+$/, '')}/server/${guild.id}`).setLabel('🌐 فتح إعدادات الموقع')
+        );
+    }
+    rows.push(linkRow);
+
+    return { embeds: [embed], components: rows.slice(0, 5) };
 }
 
 function buildTasbihMessage(dhikr = 'سُبْحَانَ اللَّهِ', count = 0) {
@@ -316,7 +393,7 @@ const TASBIH_MAP = {
     ist: 'أَسْتَغْفِرُ اللَّهَ',
 };
 
-function setupCommands({ client, settingsStore, scheduler, profileManager, voiceManager = null, getDashboardUrl = () => '' }) {
+function setupCommands({ client, settingsStore, scheduler, profileManager, voiceManager = null, botConfig = null, onBotConfigChanged = null, isBotOwner = () => false, getDashboardUrl = () => '' }) {
     client.on(Events.InteractionCreate, async (interaction) => {
         // ── Autocomplete ──
         if (interaction.isAutocomplete()) {
@@ -358,21 +435,48 @@ function setupCommands({ client, settingsStore, scheduler, profileManager, voice
             if (interaction.customId === 'pb:channel') {
                 const next = settingsStore.set(guildId, { ...prev, channelId: interaction.values[0] });
                 scheduler.resetGuildState(guildId); await scheduler.tickGuild(interaction.guild);
-                return interaction.update(buildControlPanelMessage(interaction.guild, next, dashboardUrl));
+                return interaction.update(buildControlPanelMessage(interaction.guild, next, dashboardUrl, 'basic'));
+            }
+            if (interaction.customId === 'pb:voice') {
+                const next = settingsStore.set(guildId, { ...prev, voiceChannelId: interaction.values[0], voiceAdhan: true });
+                return interaction.update(buildControlPanelMessage(interaction.guild, next, dashboardUrl, 'ramadan'));
+            }
+            if (interaction.customId === 'pb:status') {
+                const next = settingsStore.set(guildId, { ...prev, statusChannelId: interaction.values[0] });
+                scheduler.resetGuildState(guildId); await scheduler.tickGuild(interaction.guild);
+                return interaction.update(buildControlPanelMessage(interaction.guild, next, dashboardUrl, 'ramadan'));
+            }
+            if (interaction.customId === 'pb:mention') {
+                const next = settingsStore.set(guildId, { ...prev, mention: interaction.values[0] });
+                return interaction.update(buildControlPanelMessage(interaction.guild, next, dashboardUrl, 'basic'));
             }
             if (interaction.customId === 'pb:style') {
                 const next = settingsStore.set(guildId, { ...prev, embedStyle: interaction.values[0] });
-                return interaction.update(buildControlPanelMessage(interaction.guild, next, dashboardUrl));
+                return interaction.update(buildControlPanelMessage(interaction.guild, next, dashboardUrl, 'style'));
             }
             if (interaction.customId === 'pb:banner') {
                 const next = settingsStore.set(guildId, { ...prev, embedBannerMode: interaction.values[0] });
-                return interaction.update(buildControlPanelMessage(interaction.guild, next, dashboardUrl));
+                return interaction.update(buildControlPanelMessage(interaction.guild, next, dashboardUrl, 'style'));
+            }
+            if (interaction.customId.startsWith('pb:page:')) {
+                const page = interaction.customId.split(':')[2] || 'basic';
+                return interaction.update(buildControlPanelMessage(interaction.guild, prev, dashboardUrl, page));
             }
             if (interaction.customId.startsWith('pb:toggle:')) {
-                const field = interaction.customId.split(':')[2];
-                const next = settingsStore.set(guildId, { ...prev, [field]: prev[field] === false ? true : !prev[field] });
+                const [, , field, page = 'basic'] = interaction.customId.split(':');
+                const patch = {};
+                if (field === 'copyProfile') {
+                    const flag = !prev.copyProfile;
+                    patch.copyProfile = flag;
+                    patch.avatarMode = flag ? 'server' : 'logo';
+                    patch.bannerMode = flag ? 'server' : 'logo';
+                } else {
+                    patch[field] = prev[field] === false ? true : !prev[field];
+                }
+                const next = settingsStore.set(guildId, { ...prev, ...patch });
                 scheduler.resetGuildState(guildId); await scheduler.tickGuild(interaction.guild);
-                return interaction.update(buildControlPanelMessage(interaction.guild, next, dashboardUrl));
+                if (field === 'copyProfile') profileManager.applyServerProfile(interaction.guild, { force: true }).catch(() => {});
+                return interaction.update(buildControlPanelMessage(interaction.guild, next, dashboardUrl, page));
             }
             if (interaction.customId === 'pb:action:test') {
                 await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -609,6 +713,56 @@ function setupCommands({ client, settingsStore, scheduler, profileManager, voice
         if (interaction.commandName === 'sabah') { await interaction.deferReply(); try { await sendMorningAdhkar({ client, channel: interaction.channel, settings }); return interaction.deleteReply().catch(() => {}); } catch (e) { return interaction.editReply(`❌ ${e.message}`); } }
         if (interaction.commandName === 'masa') { await interaction.deferReply(); try { await sendEveningAdhkar({ client, channel: interaction.channel, settings }); return interaction.deleteReply().catch(() => {}); } catch (e) { return interaction.editReply(`❌ ${e.message}`); } }
         if (interaction.commandName === 'kahf') { await interaction.deferReply(); try { await sendFridayKahf({ client, channel: interaction.channel, settings }); return interaction.deleteReply().catch(() => {}); } catch (e) { return interaction.editReply(`❌ ${e.message}`); } }
+
+        if (interaction.commandName === 'owner') {
+            if (!isBotOwner(interaction.user.id)) {
+                return interaction.reply({ content: '👑 هذا الأمر مخصص لمالك البوت فقط.', flags: MessageFlags.Ephemeral });
+            }
+            const act = interaction.options.getString('action');
+            const val = interaction.options.getString('value');
+            const stype = interaction.options.getString('type');
+
+            if (act === 'servers') {
+                const lines = [...client.guilds.cache.values()]
+                    .sort((a, b) => (b.memberCount || 0) - (a.memberCount || 0))
+                    .slice(0, 20)
+                    .map((g) => {
+                        const s = settingsStore.get(g.id);
+                        return `• **${g.name}** (\`${g.id}\`) — ${g.memberCount ?? '?'} عضو | ${s.channelId ? '✅' : '○'} | ${s.city}`;
+                    });
+                const logs = scheduler.getRecentLogs().slice(0, 5)
+                    .map((l) => `${l.ok ? '✅' : '❌'} ${l.guild} — ${l.event}`);
+                const embed = new EmbedBuilder()
+                    .setTitle(`👑 سيرفرات البوت (${client.guilds.cache.size})`)
+                    .setDescription((lines.join('\n') || '—') + (logs.length ? `\n\n**آخر التنبيهات:**\n${logs.join('\n')}` : ''))
+                    .setColor(0xE5BF52)
+                    .setFooter({ text: CREDIT_TEXT });
+                return interaction.reply({ embeds: [embed], components: buildDashboardButtons(client.user?.id, null, dashboardUrl), flags: MessageFlags.Ephemeral });
+            }
+            if (!botConfig) return interaction.reply({ content: '⚠️ غير متوفر.', flags: MessageFlags.Ephemeral });
+            if (act === 'sync') {
+                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+                if (onBotConfigChanged) await onBotConfigChanged();
+                return interaction.editReply('✅ تم تحديث الوصف والحالة المخصصة على Discord!');
+            }
+            if (act === 'description') {
+                if (!val) return interaction.reply({ content: `📝 الوصف الحالي:\n\`\`\`${botConfig.get().description}\`\`\``, flags: MessageFlags.Ephemeral });
+                const res = botConfig.update({ description: val });
+                if (!res.ok) return interaction.reply({ content: `❌ ${res.errors.join(' | ')}`, flags: MessageFlags.Ephemeral });
+                if (onBotConfigChanged) await onBotConfigChanged();
+                return interaction.reply({ content: '✅ تم تحديث وصف البوت (About Me) على Discord!', flags: MessageFlags.Ephemeral });
+            }
+            if (act === 'status') {
+                const patch = {};
+                if (val) patch.statusLines = val.split('|').map((x) => x.trim()).filter(Boolean);
+                if (stype) patch.statusType = stype;
+                const res = botConfig.update(patch);
+                if (!res.ok) return interaction.reply({ content: `❌ ${res.errors.join(' | ')}`, flags: MessageFlags.Ephemeral });
+                if (onBotConfigChanged) await onBotConfigChanged();
+                return interaction.reply({ content: '✅ تم تحديث الحالة المخصصة (بدون Watching) فوراً!', flags: MessageFlags.Ephemeral });
+            }
+            return;
+        }
 
         if (interaction.commandName === 'settings') {
             if (!interaction.guild || !isServerAdmin(interaction.memberPermissions)) return interaction.reply({ content: '❌ للإدارة فقط.', flags: MessageFlags.Ephemeral });

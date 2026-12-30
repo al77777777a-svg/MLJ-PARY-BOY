@@ -13,7 +13,8 @@
 - 🌙 **رمضان والأعياد والسنة الهجرية:** إمساك، سحور، دعاء إفطار، تهاني تلقائية لرمضان والعيدين وعرفة وعاشوراء ورأس السنة الهجرية، والأيام البيض وصيام الإثنين والخميس.
 - 🔊 **الأذان الصوتي + ساعة التوقيت الحية:** يدخل الروم الصوتي ويأذن بـ `adhan.mp3` (`@discordjs/voice` + `@snazzah/davey` + `ffmpeg-static` ضمن `optionalDependencies`) + قناة صوتية يتغير اسمها تلقائياً بالصلاة القادمة والوقت.
 - 🌍 **220+ دولة** بإماراتها ومدنها بالعربي والإنجليزي (مع معاينة فورية للتوقيت قبل الحفظ وتجديد يومي تلقائي).
-- ⌨️ **24 أمر Slash:** `/panel` · `/setup` · `/settings` · `/testadhan` · `/voiceadhan` · `/prayertimes` · `/nextprayer` · `/imsak` · `/ramadan` · `/eid` · `/events` · `/qibla` · `/hijri` · `/tasbih` · `/ayah` · `/hadith` · `/dua` · `/azkar` · `/sabah` · `/masa` · `/kahf` · `/info` · `/dashboard` · `/help`.
+- ⌨️ **25 أمر Slash:** `/panel` (3 صفحات تفاعلية) · `/owner` (تحكم المالك) · `/setup` · `/settings` · `/testadhan` · `/voiceadhan` · `/prayertimes` · `/nextprayer` · `/imsak` · `/ramadan` · `/eid` · `/events` · `/qibla` · `/hijri` · `/tasbih` · `/ayah` · `/hadith` · `/dua` · `/azkar` · `/sabah` · `/masa` · `/kahf` · `/info` · `/dashboard` · `/help`.
+- ✨ **حالة مخصصة (بدون Watching) + وصف تلقائي:** يضبط البوت حالته عبر `ActivityType.Custom` بدون كلمة `Watching` ويحدّث وصفه (`About Me`) تلقائياً بالرابط القابل للنقر عبر `client.application.edit` — وقابلة للتعديل المباشر من لوحة المالك أو أمر `/owner`.
 - ✨ **اختصارات نصية:** `info` · `dashboard` · `tasbih`/`سبحة` · `test`/`تست` · `azkar`/`اذكار` · `sabah`/`صباح` · `masa`/`مساء` · `kahf`/`كهف` · `pre`/`تذكير`.
 - 🔒 **الحماية:** Discord OAuth2، عزل كامل لصلاحيات المالك، CSRF + Origin Check، HttpOnly/Secure Cookies، وحفظ دائم في Railway Volume (`/data`).
 

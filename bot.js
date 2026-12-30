@@ -4,9 +4,10 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 require('dotenv').config();
-const { Client, GatewayIntentBits, Events, ActivityType } = require('discord.js');
+const { Client, GatewayIntentBits, Events } = require('discord.js');
 const { APP_NAME, CREDIT_TEXT } = require('./options');
 const { createSettingsStore } = require('./settings');
+const { createBotConfigStore } = require('./bot-config');
 const { createServerProfileManager } = require('./server-profile');
 const { createVoiceAdhanManager } = require('./voice-adhan');
 const { createScheduler } = require('./scheduler');
@@ -37,13 +38,45 @@ const client = new Client({
 
 const voiceManager = createVoiceAdhanManager({ client });
 let dashboard;
+let botConfig;
+let presenceTimer = null;
+let presenceIdx = 0;
+
 const getDashboardUrl = () => (dashboard ? dashboard.url : '');
 
+function restartPresenceLoop() {
+    if (presenceTimer) clearInterval(presenceTimer);
+    if (!botConfig || !client.user) return;
+    botConfig.applyPresence(client, presenceIdx++, getDashboardUrl());
+    const ms = Math.max(30, botConfig.get().rotateSeconds || 120) * 1000;
+    presenceTimer = setInterval(() => {
+        botConfig.applyPresence(client, presenceIdx++, getDashboardUrl());
+    }, ms);
+    presenceTimer.unref?.();
+}
+
 const scheduler = createScheduler({ client, settingsStore, voiceManager, getDashboardUrl });
-dashboard = createDashboard({ client, settingsStore, scheduler, profileManager, voiceManager });
+dashboard = createDashboard({
+    client, settingsStore, scheduler, profileManager, voiceManager,
+    getBotConfig: () => botConfig,
+    onBotConfigChanged: async () => {
+        restartPresenceLoop();
+        if (botConfig) await botConfig.syncApplicationProfile(client);
+    },
+});
+botConfig = createBotConfigStore(undefined, getDashboardUrl());
 
 profileManager.setupServerProfiles(client);
-setupCommands({ client, settingsStore, scheduler, profileManager, voiceManager, getDashboardUrl });
+setupCommands({
+    client, settingsStore, scheduler, profileManager, voiceManager,
+    botConfig,
+    onBotConfigChanged: async () => {
+        restartPresenceLoop();
+        await botConfig.syncApplicationProfile(client);
+    },
+    isBotOwner: (uid) => dashboard.isBotOwner(uid),
+    getDashboardUrl,
+});
 
 client.on(Events.GuildCreate, async (guild) => {
     console.log(`➕ سيرفر جديد: ${guild.name} (${guild.id})`);
@@ -79,11 +112,11 @@ client.once(Events.ClientReady, async () => {
         console.warn('⚠️ مالك التطبيق:', err.message);
     }
 
-    const hostLabel = getDashboardUrl().replace(/^https?:\/\//i, '');
-    client.user.setPresence({
-        activities: [{ name: `/panel • ${hostLabel || CREDIT_TEXT}`, type: ActivityType.Watching }],
-        status: 'online',
-    });
+    // Apply clean Custom Status (NO "Watching"!) & professional About Me description with clickable URL
+    restartPresenceLoop();
+    if (botConfig.get().autoSyncDescription) {
+        await botConfig.syncApplicationProfile(client);
+    }
 
     settingsStore.migrateFromEnv(client, process.env);
     await registerCommands(TOKEN, client.user.id);
