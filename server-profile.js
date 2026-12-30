@@ -1,72 +1,233 @@
-// أيقونة وبانر البوت لكل سيرفر = أيقونة وبانر السيرفر نفسه
-// Gives the bot a per-server avatar and banner copied from that server.
+// ─── أيقونة وبانر واسم ونبذة البوت لكل سيرفر ────────────────
+// Supports server icon/banner mirroring, custom URLs (SSRF-safe), nickname, and optional bio.
 const fs = require('fs');
 const path = require('path');
+const dns = require('dns').promises;
+const net = require('net');
 const { Events, Routes } = require('discord.js');
 
-// Remembers what was applied, so restarts don't re-upload (Discord rate-limits profile changes)
-const CACHE_FILE = path.join(__dirname, 'server-profiles.json');
+const DEFAULT_DATA_DIR = process.env.DATA_DIR || __dirname;
+const DEFAULT_CACHE_FILE = path.join(DEFAULT_DATA_DIR, 'server-profiles.json');
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB safety limit
 
-function loadCache() {
-    try { return JSON.parse(fs.readFileSync(CACHE_FILE, 'utf8')); }
-    catch { return {}; }
+function isPrivateIp(ip) {
+    if (!ip) return true;
+    const lower = ip.toLowerCase();
+    // IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1)
+    if (lower.startsWith('::ffff:')) {
+        return isPrivateIp(lower.slice(7));
+    }
+    const kind = net.isIP(lower);
+    if (kind === 4) {
+        const parts = lower.split('.').map(Number);
+        const [a, b] = parts;
+        if (a === 0 || a === 10 || a === 127) return true;
+        if (a === 169 && b === 254) return true;
+        if (a === 172 && b >= 16 && b <= 31) return true;
+        if (a === 192 && b === 168) return true;
+        if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+        if (a >= 224) return true; // multicast / reserved
+        return false;
+    }
+    if (kind === 6) {
+        if (lower === '::' || lower === '::1') return true;
+        if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // ULA
+        if (lower.startsWith('fe80') || lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) return true; // link-local
+        return false;
+    }
+    return true;
 }
 
-function saveCache(cache) {
-    try { fs.writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2)); }
-    catch (err) { console.error('⚠️ تعذر حفظ server-profiles.json:', err.message); }
+async function assertPublicHttpUrl(rawUrl) {
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') {
+        throw new Error('الرابط يجب أن يبدأ بـ https:// أو http://');
+    }
+    const host = u.hostname.replace(/^\[|\]$/g, '');
+    if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+        throw new Error('غير مسموح بروابط محلية أو داخلية');
+    }
+    if (net.isIP(host)) {
+        if (isPrivateIp(host)) throw new Error('غير مسموح بعناوين IP داخلية');
+        return u.toString();
+    }
+    const records = await dns.lookup(host, { all: true });
+    if (!records.length || records.some((r) => isPrivateIp(r.address))) {
+        throw new Error('الرابط يشير إلى عنوان داخلي غير مسموح');
+    }
+    return u.toString();
 }
 
-// Downloads an image and converts it to the data URI format Discord expects
-async function toDataURI(url) {
-    if (!url) return null; // null = use the bot's normal avatar / banner
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`image download failed (${res.status})`);
-    const type = res.headers.get('content-type');
-    const data = Buffer.from(await res.arrayBuffer()).toString('base64');
-    return `data:${type};base64,${data}`;
-}
+function createServerProfileManager({ settingsStore, cacheFile = DEFAULT_CACHE_FILE } = {}) {
+    function loadCache() {
+        try {
+            const parsed = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch {
+            return {};
+        }
+    }
 
-async function applyServerProfile(guild) {
-    const cache = loadCache();
-    const key = `${guild.icon}:${guild.banner}`;
-    // A server never seen before with no icon and no banner has nothing to change
-    if (cache[guild.id] === key || (!cache[guild.id] && !guild.icon && !guild.banner)) return;
+    function saveCache(cache) {
+        try {
+            const dir = path.dirname(cacheFile);
+            fs.mkdirSync(dir, { recursive: true });
+            const tmp = `${cacheFile}.tmp`;
+            fs.writeFileSync(tmp, JSON.stringify(cache, null, 2), 'utf8');
+            fs.renameSync(tmp, cacheFile);
+        } catch (err) {
+            console.error('⚠️ تعذر حفظ server-profiles.json:', err.message);
+        }
+    }
 
-    try {
-        const avatar = await toDataURI(guild.iconURL({ extension: 'png', size: 1024 }));
-        const banner = await toDataURI(guild.bannerURL({ extension: 'png', size: 1024 }));
+    async function toDataURI(url, { verifyPublic = false } = {}) {
+        if (!url) return null; // null = clear override / use the bot's global avatar or banner
+        const target = verifyPublic ? await assertPublicHttpUrl(url) : url;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        try {
+            const res = await fetch(target, { signal: controller.signal, redirect: 'follow' });
+            if (!res.ok) throw new Error(`image download failed (${res.status})`);
+            const contentType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+            if (!contentType.startsWith('image/')) {
+                throw new Error(`الملف ليس صورة صالحة (${contentType || 'unknown'})`);
+            }
+            const lenHeader = Number(res.headers.get('content-length') || 0);
+            if (lenHeader > MAX_IMAGE_BYTES) {
+                throw new Error('حجم الصورة أكبر من الحد المسموح (8MB)');
+            }
+            const buf = Buffer.from(await res.arrayBuffer());
+            if (buf.length > MAX_IMAGE_BYTES) {
+                throw new Error('حجم الصورة أكبر من الحد المسموح (8MB)');
+            }
+            return `data:${contentType};base64,${buf.toString('base64')}`;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
 
-        await guild.client.rest.patch(Routes.guildMember(guild.id, '@me'), {
-            body: { avatar, banner },
+    function resolveModes(settings) {
+        const avatarMode = settings.avatarMode || (settings.copyProfile === false ? 'default' : 'server');
+        const bannerMode = settings.bannerMode || (settings.copyProfile === false ? 'default' : 'server');
+        return { avatarMode, bannerMode };
+    }
+
+    async function applyServerProfile(guild, { force = false } = {}) {
+        if (!guild) return { updated: false, reason: 'missing_guild' };
+
+        const settings = settingsStore ? settingsStore.get(guild.id) : {};
+        const { avatarMode, bannerMode } = resolveModes(settings);
+        const nick = String(settings.botNickname || '').trim();
+        const bio = String(settings.botBio || '').trim();
+
+        const avatarSrc =
+            avatarMode === 'custom'
+                ? settings.customAvatarUrl || ''
+                : avatarMode === 'server'
+                    ? (guild.icon || '')
+                    : 'default';
+
+        const bannerSrc =
+            bannerMode === 'custom'
+                ? settings.customBannerUrl || ''
+                : bannerMode === 'server'
+                    ? (guild.banner || '')
+                    : 'default';
+
+        const key = JSON.stringify({ avatarMode, avatarSrc, bannerMode, bannerSrc, nick, bio });
+        const cache = loadCache();
+        const prev = cache[guild.id];
+
+        const isBrandNewEmpty =
+            !prev &&
+            avatarMode === 'server' &&
+            bannerMode === 'server' &&
+            !guild.icon &&
+            !guild.banner &&
+            !nick &&
+            !bio;
+
+        if (!force && (prev === key || isBrandNewEmpty)) {
+            return { updated: false, reason: 'unchanged' };
+        }
+
+        try {
+            const body = {};
+
+            if (avatarMode === 'server') {
+                const iconExt = guild.icon?.startsWith('a_') ? 'gif' : 'png';
+                const iconUrl = guild.icon ? guild.iconURL({ extension: iconExt, size: 1024 }) : null;
+                body.avatar = await toDataURI(iconUrl);
+            } else if (avatarMode === 'custom') {
+                body.avatar = await toDataURI(settings.customAvatarUrl, { verifyPublic: true });
+            } else {
+                body.avatar = null;
+            }
+
+            if (bannerMode === 'server') {
+                const bannerExt = guild.banner?.startsWith('a_') ? 'gif' : 'png';
+                const bannerUrl = guild.banner ? guild.bannerURL({ extension: bannerExt, size: 1024 }) : null;
+                body.banner = await toDataURI(bannerUrl);
+            } else if (bannerMode === 'custom') {
+                body.banner = await toDataURI(settings.customBannerUrl, { verifyPublic: true });
+            } else {
+                body.banner = null;
+            }
+
+            body.nick = nick || null;
+            if (bio) body.bio = bio;
+
+            try {
+                await guild.client.rest.patch(Routes.guildMember(guild.id, '@me'), { body });
+            } catch (err) {
+                // Retry without bio if Discord rejects bio on this server/bot
+                if ('bio' in body && String(err.message || '').toLowerCase().includes('bio')) {
+                    delete body.bio;
+                    await guild.client.rest.patch(Routes.guildMember(guild.id, '@me'), { body });
+                } else {
+                    throw err;
+                }
+            }
+
+            const fresh = loadCache();
+            fresh[guild.id] = key;
+            saveCache(fresh);
+            console.log(`🖼️ تم تحديث مظهر البوت في: ${guild.name}`);
+            return {
+                updated: true,
+                hasAvatar: Boolean(body.avatar),
+                hasBanner: Boolean(body.banner),
+                nick: body.nick,
+            };
+        } catch (err) {
+            console.error(`❌ تعذر تحديث مظهر البوت في ${guild.name}:`, err.message);
+            return { updated: false, error: err.message };
+        }
+    }
+
+    function setupServerProfiles(client) {
+        client.once(Events.ClientReady, async () => {
+            for (const guild of client.guilds.cache.values()) {
+                await applyServerProfile(guild);
+            }
         });
 
-        const fresh = loadCache(); // reload: another server may have saved meanwhile
-        fresh[guild.id] = key;
-        saveCache(fresh);
-        console.log(`🖼️ تم تحديث أيقونة وبانر البوت في: ${guild.name}`);
-    } catch (err) {
-        console.error(`❌ تعذر تحديث صورة البوت في ${guild.name}:`, err.message);
+        client.on(Events.GuildCreate, (guild) => {
+            applyServerProfile(guild);
+        });
+
+        client.on(Events.GuildUpdate, (oldGuild, newGuild) => {
+            if (oldGuild.icon !== newGuild.icon || oldGuild.banner !== newGuild.banner) {
+                applyServerProfile(newGuild);
+            }
+        });
     }
+
+    return {
+        applyServerProfile,
+        setupServerProfiles,
+        isPrivateIp,
+    };
 }
 
-function setupServerProfiles(client) {
-    // Servers the bot is already in (also catches changes made while it was offline)
-    client.once(Events.ClientReady, async () => {
-        for (const guild of client.guilds.cache.values()) {
-            await applyServerProfile(guild);
-        }
-    });
-
-    // Bot joins a new server
-    client.on(Events.GuildCreate, applyServerProfile);
-
-    // Server changes its icon or banner
-    client.on(Events.GuildUpdate, (oldGuild, newGuild) => {
-        if (oldGuild.icon !== newGuild.icon || oldGuild.banner !== newGuild.banner) {
-            applyServerProfile(newGuild);
-        }
-    });
-}
-
-module.exports = { setupServerProfiles };
+module.exports = { createServerProfileManager, isPrivateIp };
