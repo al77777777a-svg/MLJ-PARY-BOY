@@ -1,5 +1,5 @@
 // ─── Public Web Dashboard (Railway-ready, zero extra deps) ─
-// Discord OAuth2 sign-in, full per-server bot customization, Made by Misty.
+// Discord OAuth2 sign-in, full per-server bot customization, Made by MsTe.
 const http = require('http');
 const crypto = require('crypto');
 const { PermissionFlagsBits } = require('discord.js');
@@ -132,8 +132,8 @@ function renderHtmlPage({ configured, baseUrl, inviteUrl, botName }) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>لوحة تحكم بوت الصلاة — ${CREDIT_TEXT}</title>
-<meta name="description" content="لوحة تحكم بوت مواقيت الصلاة والأذكار في Discord — تحكم كامل لكل سيرفر. ${CREDIT_TEXT}">
+<title>MLJ-PARY-BOY — ${CREDIT_TEXT}</title>
+<meta name="description" content="لوحة تحكم بوت الصلاة والأذكار MLJ-PARY-BOY في Discord — تحكم كامل لكل سيرفر. ${CREDIT_TEXT}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -367,7 +367,7 @@ function renderHtmlPage({ configured, baseUrl, inviteUrl, botName }) {
     <a class="brand" href="/">
       <div class="brand-badge">🕌</div>
       <div>
-        <h1>لوحة تحكم بوت الصلاة</h1>
+        <h1>MLJ-PARY-BOY</h1>
         <small>${CREDIT_TEXT}</small>
       </div>
     </a>
@@ -376,7 +376,7 @@ function renderHtmlPage({ configured, baseUrl, inviteUrl, botName }) {
   <main id="app"></main>
 </div>
 <footer class="credit-bar">
-  <span>🕌 Prayer &amp; Adhkar Bot Dashboard — </span><strong>${CREDIT_TEXT}</strong>
+  <span>🕌 MLJ-PARY-BOY — </span><strong>${CREDIT_TEXT}</strong>
 </footer>
 <script>
 const CFG = ${bootConfig};
@@ -432,7 +432,7 @@ function applyTpl(tpl, vars) {
 
 function footerWithCredit(custom, city, country) {
   const base = String(custom || '').trim() || (city + ', ' + country);
-  return base.toLowerCase().includes('misty') ? base : (base + ' • ' + CFG.credit);
+  return base.toLowerCase().includes('mste') ? base : (base + ' • ' + CFG.credit);
 }
 
 function renderNotConfigured() {
@@ -810,7 +810,7 @@ async function renderGuildEditor(guildId) {
   msgInput.value = s.customMessage || '';
   msgInput.addEventListener('input', () => { s.customMessage = msgInput.value; updatePreview(); });
 
-  const footerInput = el('input', { type: 'text', maxlength: '120', value: s.embedFooter || '', placeholder: 'مثال: سيرفر المسجد (يضاف مع Made by Misty)' });
+  const footerInput = el('input', { type: 'text', maxlength: '120', value: s.embedFooter || '', placeholder: 'مثال: سيرفر المسجد (يضاف مع Made by MsTe)' });
   footerInput.addEventListener('input', () => { s.embedFooter = footerInput.value; updatePreview(); });
 
   const thumbModeSelect = el('select');

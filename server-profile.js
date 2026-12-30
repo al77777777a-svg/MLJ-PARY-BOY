@@ -106,6 +106,42 @@ function createServerProfileManager({ settingsStore, cacheFile = DEFAULT_CACHE_F
         }
     }
 
+    async function guildImageToDataURI(guild, kind) {
+        const hash = kind === 'icon' ? guild.icon : guild.banner;
+        if (!hash) return null;
+        const getter = kind === 'icon'
+            ? (opts) => guild.iconURL(opts)
+            : (opts) => guild.bannerURL(opts);
+        const isAnimated = hash.startsWith('a_');
+        const candidates = isAnimated
+            ? [
+                { extension: 'gif', size: 1024 },
+                { extension: 'gif', size: 512 },
+                { extension: 'gif', size: 256 },
+                { extension: 'png', size: 512 },
+            ]
+            : [
+                { extension: 'png', size: 1024 },
+                { extension: 'png', size: 512 },
+            ];
+
+        let lastErr = null;
+        for (const opts of candidates) {
+            const url = getter(opts);
+            if (!url) continue;
+            try {
+                return await toDataURI(url);
+            } catch (err) {
+                lastErr = err;
+                const msg = String(err.message || '');
+                if (!msg.includes('8MB') && !msg.includes('أكبر من الحد')) {
+                    throw err;
+                }
+            }
+        }
+        throw lastErr || new Error(`failed to load ${kind}`);
+    }
+
     function resolveModes(settings) {
         const avatarMode = settings.avatarMode || (settings.copyProfile === false ? 'default' : 'server');
         const bannerMode = settings.bannerMode || (settings.copyProfile === false ? 'default' : 'server');
@@ -155,9 +191,7 @@ function createServerProfileManager({ settingsStore, cacheFile = DEFAULT_CACHE_F
             const body = {};
 
             if (avatarMode === 'server') {
-                const iconExt = guild.icon?.startsWith('a_') ? 'gif' : 'png';
-                const iconUrl = guild.icon ? guild.iconURL({ extension: iconExt, size: 1024 }) : null;
-                body.avatar = await toDataURI(iconUrl);
+                body.avatar = await guildImageToDataURI(guild, 'icon');
             } else if (avatarMode === 'custom') {
                 body.avatar = await toDataURI(settings.customAvatarUrl, { verifyPublic: true });
             } else {
@@ -165,9 +199,7 @@ function createServerProfileManager({ settingsStore, cacheFile = DEFAULT_CACHE_F
             }
 
             if (bannerMode === 'server') {
-                const bannerExt = guild.banner?.startsWith('a_') ? 'gif' : 'png';
-                const bannerUrl = guild.banner ? guild.bannerURL({ extension: bannerExt, size: 1024 }) : null;
-                body.banner = await toDataURI(bannerUrl);
+                body.banner = await guildImageToDataURI(guild, 'banner');
             } else if (bannerMode === 'custom') {
                 body.banner = await toDataURI(settings.customBannerUrl, { verifyPublic: true });
             } else {

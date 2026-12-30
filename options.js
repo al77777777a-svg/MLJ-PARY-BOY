@@ -1,7 +1,7 @@
 // ─── Shared constants, options, and validation ──────────────
 const { ChannelType } = require('discord.js');
 
-const CREDIT_TEXT = 'Made by Misty';
+const CREDIT_TEXT = 'Made by MsTe';
 
 const PRAYERS = {
     Fajr:    { ar: 'الفجر',   en: 'Fajr',    emoji: '🌅' },
@@ -148,7 +148,7 @@ function applyTemplate(template, vars) {
 function buildFooterText(customFooter) {
     const clean = String(customFooter || '').trim();
     if (!clean) return CREDIT_TEXT;
-    if (clean.toLowerCase().includes('misty')) return clean;
+    if (clean.toLowerCase().includes('mste')) return clean;
     return `${clean} • ${CREDIT_TEXT}`;
 }
 
