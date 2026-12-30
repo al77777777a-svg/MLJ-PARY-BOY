@@ -20,6 +20,7 @@ const cron = require('node-cron');
 const path = require('path');
 const fs   = require('fs');
 const { postPrayerAdhkar, morningAdhkar, eveningAdhkar } = require('./adhkar');
+const { setupServerProfiles } = require('./server-profile');
 
 // ─── Configuration ─────────────────────────────────────────
 const TOKEN           = process.env.DISCORD_TOKEN;
@@ -64,6 +65,8 @@ const client = new Client({
         parse: ['everyone', 'roles', 'users'],
     },
 });
+
+setupServerProfiles(client);
 
 // ─── UAE Time Helpers ──────────────────────────────────────
 function getUAETime() {
