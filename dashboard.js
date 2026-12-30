@@ -1,5 +1,5 @@
 // ─── Public Web Dashboard Server (Railway-ready, zero deps) ─
-// MLJ-PARY-BOY — Made by MsTe
+// وقت الصلاة | Prayer Time — Made by MsTe
 // Includes Bot Owner Super-Panel (ONLY the bot owner sees all bot servers).
 const http = require('http');
 const fs = require('fs');
@@ -23,6 +23,7 @@ const {
     sendFridayKahf,
 } = require('./messages');
 const { renderHtmlPage } = require('./dashboard-ui');
+const { renderLegalPage } = require('./legal-pages');
 
 const ASSETS_DIR = path.join(__dirname, 'assets');
 const STATIC_ASSETS = new Map([
@@ -392,6 +393,14 @@ function createDashboard({ client, settingsStore, scheduler, profileManager, voi
                     daysToRamadan: daysUntilHijriDate(pd.hijri, 9, 1),
                     occasions: getUpcomingOccasions(pd.hijri),
                 });
+            }
+
+            // ── Legal Pages (Required for Discord App Verification) ──
+            if (req.method === 'GET' && p === '/terms') {
+                return sendHtml(res, 200, renderLegalPage('terms', { baseUrl: rawBaseUrl }));
+            }
+            if (req.method === 'GET' && p === '/privacy') {
+                return sendHtml(res, 200, renderLegalPage('privacy', { baseUrl: rawBaseUrl }));
             }
 
             // ── Pages ──

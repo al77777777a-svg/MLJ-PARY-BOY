@@ -816,33 +816,6 @@ function setupCommands({ client, settingsStore, scheduler, profileManager, voice
             return interaction.editReply({ content: '✅ تم الحفظ!', embeds: [buildSettingsEmbed(interaction.guild, saved, dashboardUrl)], components: buildDashboardButtons(client.user?.id, interaction.guild.id, dashboardUrl) });
         }
     });
-
-    client.on(Events.MessageCreate, async (message) => {
-        if (message.author.bot || !message.guild) return;
-        const c = message.content.trim().toLowerCase();
-        const settings = settingsStore.get(message.guild.id);
-        const dashboardUrl = getDashboardUrl();
-
-        if (c === 'info' || c === 'معلومات' || c === 'لوحة' || c === 'dashboard') {
-            return message.channel.send({ embeds: [buildInfoEmbed(client, message.guild, dashboardUrl)], components: buildDashboardButtons(client.user?.id, message.guild.id, dashboardUrl) }).catch(() => {});
-        }
-        if (c === 'tasbih' || c === 'سبحة' || c === 'تسبيح') {
-            return message.channel.send(buildTasbihMessage('سُبْحَانَ اللَّهِ', 0)).catch(() => {});
-        }
-        if (c === 'test' || c === 'تست') {
-            if (!isServerAdmin(message.member?.permissions)) return;
-            try { const pd = await getPrayerData(settings); await sendPrayerNotification({ client, channel: message.channel, prayerKey: getCurrentPrayer(pd.timings, pd.timezone), ...pd, settings, dashboardUrl }); } catch {}
-            return;
-        }
-        if (c === 'azkar' || c === 'اذكار' || c === 'أذكار') { try { const pd = await getPrayerData(settings); await sendPostPrayerAdhkar({ client, channel: message.channel, prayerKey: getCurrentPrayer(pd.timings, pd.timezone), settings }); } catch {} return; }
-        if (c === 'sabah' || c === 'صباح') { sendMorningAdhkar({ client, channel: message.channel, settings }).catch(() => {}); return; }
-        if (c === 'masa' || c === 'مساء') { sendEveningAdhkar({ client, channel: message.channel, settings }).catch(() => {}); return; }
-        if (c === 'kahf' || c === 'كهف') { sendFridayKahf({ client, channel: message.channel, settings }).catch(() => {}); return; }
-        if (c === 'تذكير' || c === 'pre') {
-            if (!isServerAdmin(message.member?.permissions)) return;
-            try { const pd = await getPrayerData(settings); const next = getNextPrayerInfo(pd.timings, pd.timezone, new Date(), settings.lang); await sendPrePrayerReminder({ client, channel: message.channel, prayerKey: next.key, ...pd, settings, dashboardUrl }); } catch {}
-        }
-    });
 }
 
 module.exports = {

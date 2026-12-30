@@ -1,7 +1,9 @@
 // ─── Shared constants, options, presets, and validation ─────
 const { ChannelType } = require('discord.js');
 
-const APP_NAME = 'MLJ-PARY-BOY';
+const APP_NAME_AR = 'وقت الصلاة';
+const APP_NAME_EN = 'Prayer Time';
+const APP_NAME = 'وقت الصلاة | Prayer Time';
 const CREDIT_TEXT = 'Made by MsTe';
 
 const PRAYERS = {
@@ -582,6 +584,8 @@ function sanitizeSettings(input, current = DEFAULT_SETTINGS, guild = null) {
 
 module.exports = {
     APP_NAME,
+    APP_NAME_AR,
+    APP_NAME_EN,
     CREDIT_TEXT,
     PRAYERS,
     PRAYER_ORDER,

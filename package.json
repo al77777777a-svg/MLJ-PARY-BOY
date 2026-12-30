@@ -1,7 +1,7 @@
 {
-  "name": "discord-prayer-bot",
-  "version": "2.0.0",
-  "description": "MLJ-PARY-BOY — بوت مواقيت الصلاة والأذكار ورمضان والأعياد (Made by MsTe)",
+  "name": "prayer-time-bot",
+  "version": "2.1.0",
+  "description": "وقت الصلاة | Prayer Time — بوت مواقيت الصلاة والأذكار ورمضان والأعياد (Made by MsTe)",
   "main": "bot.js",
   "scripts": {
     "start": "node bot.js",

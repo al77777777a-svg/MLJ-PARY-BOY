@@ -1,5 +1,5 @@
 // ─── أيقونة وبانر واسم ونبذة البوت لكل سيرفر ────────────────
-// Supports: server mirroring (auto fallback for >8MB GIFs), MLJ-PARY-BOY logo/banner,
+// Supports: server mirroring (auto fallback for >8MB GIFs), Prayer Time logo/banner,
 // custom SSRF-safe URLs, nickname, and optional bio.
 const fs = require('fs');
 const path = require('path');

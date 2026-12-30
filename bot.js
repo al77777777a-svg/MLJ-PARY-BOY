@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║        MLJ-PARY-BOY — Prayer & Adhkar Discord Bot        ║
+// ║   وقت الصلاة | Prayer Time — Prayer & Adhkar Discord Bot ║
 // ║                      Made by MsTe                        ║
 // ╚══════════════════════════════════════════════════════════╝
 
@@ -26,10 +26,7 @@ const profileManager = createServerProfileManager({ settingsStore });
 const client = new Client({
     intents: [
         GatewayIntentBits.Guilds,
-        GatewayIntentBits.GuildMessages,
-        GatewayIntentBits.GuildMembers,
         GatewayIntentBits.GuildVoiceStates,
-        GatewayIntentBits.MessageContent,
     ],
     allowedMentions: {
         parse: ['everyone', 'roles', 'users'],

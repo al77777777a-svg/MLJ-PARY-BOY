@@ -1,4 +1,4 @@
-// ─── MLJ-PARY-BOY v5 Flagship Luxury Glass UI (Made by MsTe) ─
+// ─── وقت الصلاة | Prayer Time — Flagship Glass UI (Made by MsTe) ─
 // Clean Custom Status preview (no "Watching"), clickable About Me preview,
 // Owner global bot-config studio, 5 mosque prayer themes + Ramadan, visual tiles.
 const {
@@ -385,7 +385,7 @@ function renderHtmlPage({ configured, baseUrl, inviteUrl, botName, guildCount = 
   <main id="app"></main>
 </div>
 <footer class="credit">
-  <img src="/assets/logo.jpg" alt=""><span>${APP_NAME}</span><span>•</span><strong>${CREDIT_TEXT}</strong>
+  <img src="/assets/logo.jpg" alt=""><span>${APP_NAME}</span><span>•</span><a href="/terms" style="color:var(--muted);text-decoration:none;">الشروط</a><span>•</span><a href="/privacy" style="color:var(--muted);text-decoration:none;">الخصوصية</a><span>•</span><strong>${CREDIT_TEXT}</strong>
 </footer>
 <script>
 const CFG = ${bootConfig};

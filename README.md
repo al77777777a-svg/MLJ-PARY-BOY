@@ -1,34 +1,34 @@
-# 🕌 MLJ-PARY-BOY — بوت مواقيت الصلاة والأذكار
+# 🕌 وقت الصلاة | Prayer Time
 
 **Made by MsTe**
 
-بوت دسكورد متكامل متعدد السيرفرات بتصميم زجاجي ليلي فوق صور مساجد حقيقية، يدعم **220+ دولة** بجميع الإمارات والمناطق والمدن، مع **ثيم وصورة مختلفة لكل صلاة**، وضع **رمضان والأعياد**، **الأذان الصوتي**، **ساعة توقيت حية**، و**24 أمر Slash**.
+بوت دسكورد احترافي متعدد السيرفرات لتنبيهات مواقيت الصلاة والأذكار، يدعم **220+ دولة** بجميع الإمارات والمناطق والمدن، مع **5 ثيمات مساجد مختلفة**، وضع **رمضان والأعياد**، **الأذان الصوتي**، **ساعة توقيت حية**، و**25 أمر Slash**.
+
+## جاهز للتوثيق على Discord (Verified Ready)
+
+- ✅ **بدون أي Privileged Intents:** يعتمد فقط على `Guilds` و`GuildVoiceStates` (تمت إزالة `MessageContent` و`GuildMembers` و`GuildMessages`).
+- ✅ **صفحات قانونية مدمجة:**
+  - `/terms` — شروط الاستخدام (`Terms of Service`)
+  - `/privacy` — سياسة الخصوصية (`Privacy Policy`)
+- ✅ **وصف وحالة مخصصة احترافية:** بدون كلمة `Watching` (`ActivityType.Custom`) وتحديث تلقائي لوصف البوت (`About Me`) برابط الموقع القابل للنقر.
 
 ## أهم المميزات
 
-- 🌐 **الموقع:** `https://mlj-pary-boy-production.up.railway.app`
-- 👑 **لوحة مالك البوت الحصرية:** أنت وحدك ترى جميع السيرفرات، اسم وآيدي المالك، عدد الأعضاء، القناة، زر إخراج البوت، و**سجل آخر التنبيهات المرسلة**.
-- 🎨 **5 ثيمات وصور مساجد مختلفة لكل صلاة + رمضان:**
-  - الفجر (`banner-dawn.jpg`) • الظهر (`banner-day.jpg`) • العصر (`banner-asr.jpg`) • المغرب (`banner-maghrib.jpg`) • العشاء (`banner-twilight.jpg`) • رمضان والعيد (`banner-ramadan.jpg`).
-- 🌙 **رمضان والأعياد والسنة الهجرية:** إمساك، سحور، دعاء إفطار، تهاني تلقائية لرمضان والعيدين وعرفة وعاشوراء ورأس السنة الهجرية، والأيام البيض وصيام الإثنين والخميس.
-- 🔊 **الأذان الصوتي + ساعة التوقيت الحية:** يدخل الروم الصوتي ويأذن بـ `adhan.mp3` (`@discordjs/voice` + `@snazzah/davey` + `ffmpeg-static` ضمن `optionalDependencies`) + قناة صوتية يتغير اسمها تلقائياً بالصلاة القادمة والوقت.
-- 🌍 **220+ دولة** بإماراتها ومدنها بالعربي والإنجليزي (مع معاينة فورية للتوقيت قبل الحفظ وتجديد يومي تلقائي).
-- ⌨️ **25 أمر Slash:** `/panel` (3 صفحات تفاعلية) · `/owner` (تحكم المالك) · `/setup` · `/settings` · `/testadhan` · `/voiceadhan` · `/prayertimes` · `/nextprayer` · `/imsak` · `/ramadan` · `/eid` · `/events` · `/qibla` · `/hijri` · `/tasbih` · `/ayah` · `/hadith` · `/dua` · `/azkar` · `/sabah` · `/masa` · `/kahf` · `/info` · `/dashboard` · `/help`.
-- ✨ **حالة مخصصة (بدون Watching) + وصف تلقائي:** يضبط البوت حالته عبر `ActivityType.Custom` بدون كلمة `Watching` ويحدّث وصفه (`About Me`) تلقائياً بالرابط القابل للنقر عبر `client.application.edit` — وقابلة للتعديل المباشر من لوحة المالك أو أمر `/owner`.
-- ✨ **اختصارات نصية:** `info` · `dashboard` · `tasbih`/`سبحة` · `test`/`تست` · `azkar`/`اذكار` · `sabah`/`صباح` · `masa`/`مساء` · `kahf`/`كهف` · `pre`/`تذكير`.
-- 🔒 **الحماية:** Discord OAuth2، عزل كامل لصلاحيات المالك، CSRF + Origin Check، HttpOnly/Secure Cookies، وحفظ دائم في Railway Volume (`/data`).
+- 👑 **لوحة مالك البوت الحصرية:** عرض جميع السيرفرات، اسم وآيدي المالك، عدد الأعضاء، سجل آخر التنبيهات، وتعديل وصف وحالة البوت العامة من الموقع أو `/owner`.
+- 🎨 **5 ثيمات وصور مساجد مختلفة لكل صلاة + رمضان:** الفجر · الظهر · العصر · المغرب · العشاء · رمضان والعيد.
+- 🌙 **رمضان والأعياد والسنة الهجرية:** إمساك، سحور، دعاء إفطار، تهاني المناسبات تلقائياً، الأيام البيض، وصيام الإثنين والخميس.
+- 🔊 **الأذان الصوتي + ساعة التوقيت الحية** (`@discordjs/voice` + `@snazzah/davey` + `ffmpeg-static`).
+- 🌍 **220+ دولة** بإماراتها ومدنها بالعربي والإنجليزي (مع معاينة فورية للتوقيت وتجديد يومي تلقائي).
+- ⌨️ **25 أمر Slash:** `/panel` (3 صفحات تفاعلية) · `/owner` · `/setup` · `/settings` · `/testadhan` · `/voiceadhan` · `/prayertimes` · `/nextprayer` · `/imsak` · `/ramadan` · `/eid` · `/events` · `/qibla` · `/hijri` · `/tasbih` · `/ayah` · `/hadith` · `/dua` · `/azkar` · `/sabah` · `/masa` · `/kahf` · `/info` · `/dashboard` · `/help`.
 
-## الملفات الجديدة والمحدّثة
+## تغيير الرابط إلى Prayer Time في Railway (بدون MLJ)
 
-| الملف | الوظيفة |
-|-------|---------|
-| `islamic-events.js` | رمضان، الأعياد، تقويم السنة الهجرية، الأيام البيض، آية وحديث يومي |
-| `voice-adhan.js` | مشغّل الأذان الصوتي داخل الروم الصوتي (تحميل آمن ومرن) |
-| `dashboard-ui.js` | واجهة زجاجية بـ 7 تبويبات + إصلاح `@everyone` والأعلام + سجل المالك |
-| `messages.js` | كلام مختصر ومرتب + لون وصورة خاصة لكل صلاة |
-| `scheduler.js` | الصلوات، السحور، المناسبات، الجدول اليومي، الصوت، ساعة التوقيت |
-| `commands.js` | 24 أمر Slash + `/panel` + `/tasbih` + `/voiceadhan` + Autocomplete |
-| `assets/` | `logo.jpg` + 6 بانرات مساجد عالية الجودة |
-
-> لإظهار رابط الموقع في **About Me** للبوت: افتح Discord Developer Portal → General Information وضع:
-> `🕌 MLJ-PARY-BOY | 220+ Countries | Dashboard: https://mlj-pary-boy-production.up.railway.app | Made by MsTe`
+1. افتح **Railway** → مشروع البوت → **Settings → Networking**.
+2. بجانب الدومين اضغط **Edit** وغيّر الاسم إلى `prayer-time-production.up.railway.app` (أو أي اسم يحتوي على `prayer-time` بدون `mlj`).
+3. في **Variables** حدّث `DASHBOARD_URL` إلى الرابط الجديد (مثل `https://prayer-time-production.up.railway.app`).
+4. في **Discord Developer Portal → OAuth2 → Redirects** أضف `https://الرابط-الجديد/callback` واحفظ.
+5. في **General Information**:
+   - **Name:** `وقت الصلاة | Prayer Time`
+   - **Terms of Service URL:** `https://الرابط-الجديد/terms`
+   - **Privacy Policy URL:** `https://الرابط-الجديد/privacy`
+6. في **Bot**: أطفئ `MESSAGE CONTENT INTENT` و`SERVER MEMBERS INTENT` و`PRESENCE INTENT`.

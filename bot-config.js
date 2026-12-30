@@ -19,17 +19,21 @@ const ACTIVITY_TYPE_MAP = {
 };
 
 function buildDefaultDescription(dashboardUrl) {
-    const cleanUrl = (dashboardUrl || 'https://mlj-pary-boy-production.up.railway.app').replace(/\/+$/, '');
-    return [
-        '🕌 بوت مواقيت الصلاة والأذكار | Prayer & Adhkar Bot',
-        `🌐 ${cleanUrl}`,
+    const cleanUrl = String(dashboardUrl || '').trim().replace(/\/+$/, '');
+    const isRealUrl = /^https?:\/\//i.test(cleanUrl) && !cleanUrl.includes('localhost') && !cleanUrl.includes('mlj-pary-boy');
+    const lines = [
+        '🕌 بوت وقت الصلاة والأذكار | Prayer Time Bot',
+    ];
+    if (isRealUrl) lines.push(`🌐 ${cleanUrl}`);
+    lines.push(
         '',
         '• 220+ دولة بجميع الإمارات والمناطق',
         '• 5 ثيمات مساجد + رمضان والأعياد',
         '• الأذان الصوتي • ساعة التوقيت • /panel • /tasbih',
         '',
-        `${APP_NAME} • ${CREDIT_TEXT} ✨`,
-    ].join('\n').slice(0, 400);
+        `${APP_NAME} • ${CREDIT_TEXT} ✨`
+    );
+    return lines.join('\n').slice(0, 400);
 }
 
 function buildDefaultStatusLines() {
@@ -59,6 +63,14 @@ function createBotConfigStore(filePath = DEFAULT_FILE, dashboardUrl = '') {
             const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
             if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
                 state = sanitize(parsed, defaults).config;
+                // Auto-migrate legacy branding or old URL from persisted Volume config
+                const oldDesc = String(state.description || '');
+                const hasLegacyBrand = /mlj|pary/i.test(oldDesc);
+                const newHasDiffHost = dashboardUrl && !dashboardUrl.includes('localhost') && !/mlj|pary/i.test(dashboardUrl) && oldDesc.includes('up.railway.app') && !oldDesc.includes(dashboardUrl.replace(/\/+$/, ''));
+                if (hasLegacyBrand || newHasDiffHost) {
+                    state.description = buildDefaultDescription(dashboardUrl);
+                    save();
+                }
             }
         } catch (err) {
             if (err.code !== 'ENOENT') {
@@ -129,7 +141,7 @@ function createBotConfigStore(filePath = DEFAULT_FILE, dashboardUrl = '') {
         const lines = state.statusLines.length ? state.statusLines : buildDefaultStatusLines();
         const raw = lines[lineIndex % lines.length];
         const cleanUrl = (url || dashboardUrl || '').replace(/\/+$/, '');
-        const host = cleanUrl.replace(/^https?:\/\//i, '') || 'mlj-pary-boy-production.up.railway.app';
+        const host = cleanUrl.replace(/^https?:\/\//i, '') || 'Prayer Time';
         const text = raw
             .replace(/\{guilds\}/g, String(client.guilds?.cache?.size ?? 0))
             .replace(/\{url\}/g, cleanUrl)
